@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Ứng dụng web luyện thi trắc nghiệm Ngân hàng câu hỏi Môn Lịch sử Đảng Cộng sản Việt Nam (HK261 — Trường Đại học Văn Lang)." />
+  <meta name="theme-color" content="#FAF8F5" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
+  <title>Ôn thi Lịch sử Đảng CSVN — HK261 | VLU</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23B91C1C'/%3E%3Cpath d='M32 13l4.7 13.8H51l-11.6 8.4 4.4 13.8L32 40.6 20.2 49l4.4-13.8L13 26.8h14.3z' fill='%23FDE68A'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('vlu_lsdcsvn_hk261_state_v1');
+        var savedTheme = raw ? (JSON.parse(raw).settings || {}).theme : null;
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Lora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14 4.2L16.55 11.45H24.2L18 15.95L20.4 23.2L14 18.75L7.6 23.2L10 15.95L3.8 11.45H11.45L14 4.2Z" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 id="appTitle" class="brand-title">Lịch sử Đảng CSVN</h1>
+            <p id="appSubtitle" class="brand-subtitle">HK261 • ĐH Văn Lang</p>
+          </div>
+        </div>
+
+        <nav class="mode-nav" role="tablist" aria-label="Chế độ học tập">
+          <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="practice" id="tabPractice">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8"></polyline>
+              <line x1="4" y1="20" x2="21" y2="3"></line>
+              <polyline points="21 16 21 21 16 21"></polyline>
+              <line x1="15" y1="15" x2="21" y2="21"></line>
+              <line x1="4" y1="4" x2="9" y2="9"></line>
+            </svg>
+            <span>Luyện tập</span>
+          </button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="exam" id="tabExam">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8"></circle>
+              <path d="M12 9v4l2.5 2.5"></path>
+              <path d="M5 3L2 6"></path>
+              <path d="M22 6l-3-3"></path>
+              <path d="M10 2h4"></path>
+            </svg>
+            <span>Thi thử</span>
+          </button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="bank" id="tabBank">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              <line x1="8" y1="7" x2="16" y2="7"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+            <span>Ngân hàng &amp; Thẻ</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="stats-pill-btn" id="btnOpenStats" title="Xem thống kê học tập &amp; đặt lại dữ liệu">
+            <span class="streak-chip" id="headerStreakWrap" title="Chuỗi trả lời đúng liên tiếp">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M13.5 2.2c.2 3.1-1.9 5.3-3.4 7-.8.9-1.5 1.8-1.5 3.1 0 1.3.9 2.4 2.1 2.7-.3-1 .1-2.2.9-2.9.2 1.3 1.2 2.2 1.8 3.2.8 1.2.9 2.8.1 4.1 2.9-.7 5-3.4 5-6.6 0-4.2-2.6-7.7-5-10.6zM9.2 14.3c-1.1-.8-1.8-2-1.8-3.5 0-1.1.3-2.1.8-3C6.1 9.4 5 11.7 5 14.2c0 3.7 2.8 6.8 6.4 7.3-1.4-.9-2.2-2.4-2.2-4.1 0-1.1.4-2.2 0-3.1z"/>
+              </svg>
+              <span id="headerStreakVal">0</span>
+            </span>
+            <span class="divider-dot" aria-hidden="true"></span>
+            <span class="accuracy-chip" id="headerAccuracyVal">0%</span>
+            <svg class="icon-xs stats-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 20V10"></path>
+              <path d="M12 20V4"></path>
+              <path d="M6 20v-6"></path>
+            </svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnToggleTheme" aria-label="Chuyển chế độ Sáng / Tối" title="Chuyển chế độ Sáng / Tối">
+            <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- FILTER RIBBON -->
+    <section class="control-ribbon" id="controlRibbon" aria-label="Bộ lọc câu hỏi">
+      <div class="ribbon-inner">
+        <div class="filter-bar" id="filterBar" role="group" aria-label="Lọc nguồn câu hỏi">
+          <!-- Dynamically populated filter pills -->
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN CONTENT -->
+    <main class="app-main">
+      <!-- DATA ERROR STATE -->
+      <section class="state-card is-hidden" id="dataErrorState" role="alert">
+        <div class="state-icon state-icon--danger" aria-hidden="true">!</div>
+        <h2>Không thể tải dữ liệu ngân hàng câu hỏi</h2>
+        <p id="dataErrorMessage">Không tìm thấy <code>window.QUIZ_DATA</code> từ <code>./data/questions.js</code> và không thể đọc <code>./data/questions.json</code>.</p>
+        <p class="state-hint">Hãy đảm bảo thư mục <code>data/</code> chứa tệp <code>questions.js</code> nằm cùng cấp với <code>index.html</code> rồi tải lại trang.</p>
+        <button type="button" class="btn btn-primary" onclick="location.reload()">Tải lại trang</button>
+      </section>
+
+      <!-- ================================================================
+           VIEW 1: PRACTICE MODE
+      ================================================================= -->
+      <section class="view-section" id="viewPractice" aria-label="Chế độ luyện tập">
+        <!-- Empty filter state -->
+        <div class="state-card is-hidden" id="practiceEmptyState">
+          <div class="state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+              <line x1="9" y1="9" x2="9.01" y2="9"></line>
+              <line x1="15" y1="9" x2="15.01" y2="9"></line>
+            </svg>
+          </div>
+          <h2 id="practiceEmptyTitle">Chưa có câu hỏi nào trong mục này</h2>
+          <p id="practiceEmptyDesc">Hãy chọn bộ lọc khác hoặc quay lại toàn bộ ngân hàng câu hỏi.</p>
+          <button type="button" class="btn btn-primary" id="btnPracticeBackAll">Xem tất cả câu hỏi</button>
+        </div>
+
+        <!-- Round Complete State -->
+        <div class="complete-card is-hidden" id="practiceCompleteState">
+          <div class="complete-score-hero">
+            <span class="grade-badge" id="completeGradeBadge">Hoàn thành • 0.25 đ/câu</span>
+            <div class="complete-score-big">
+              <strong id="completeScoreVal">0.00</strong>
+              <span>/ 10 điểm</span>
+            </div>
+          </div>
+          <h2>Kết quả lượt luyện tập</h2>
+          <p class="complete-sub" id="practiceCompleteSub">Mỗi lượt gồm 40 câu tương đương 10 điểm (0.25 điểm/câu đúng).</p>
+
+          <div class="complete-metrics">
+            <div class="metric-box metric-box--accent">
+              <span class="metric-label">Điểm số</span>
+              <strong class="metric-val" id="completeScore">0.00 / 10</strong>
+            </div>
+            <div class="metric-box metric-box--correct">
+              <span class="metric-label">Đúng / Tổng</span>
+              <strong class="metric-val" id="completeCorrect">0 / 40</strong>
+            </div>
+            <div class="metric-box metric-box--wrong">
+              <span class="metric-label">Trả lời sai</span>
+              <strong class="metric-val" id="completeWrong">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Tỷ lệ đúng</span>
+              <strong class="metric-val" id="completeRate">0%</strong>
+            </div>
+          </div>
+
+          <div class="complete-actions">
+            <button type="button" class="btn btn-primary" id="btnPracticeRestart">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span id="practiceRestartLabel">Làm lượt 40 câu mới</span>
+            </button>
+            <button type="button" class="btn btn-secondary is-hidden" id="btnPracticeReviewRoundWrong">Ôn lại các câu sai trong lượt này</button>
+            <button type="button" class="btn btn-ghost" id="btnPracticeBackToQuestions">Quay lại lượt đang làm</button>
+          </div>
+        </div>
+
+        <!-- Active Practice Card -->
+        <div class="practice-stage" id="practiceActiveStage">
+          <div class="stage-topbar">
+            <div class="stage-progress-info">
+              <span class="progress-counter" id="practiceCounter">Câu 1 / 40</span>
+              <span class="round-tally">
+                <span class="tally-ok" id="practiceRoundCorrect" title="Số câu đúng trong lượt này">✓ 0</span>
+                <span class="tally-bad" id="practiceRoundWrong" title="Số câu sai trong lượt này">✗ 0</span>
+              </span>
+              <span class="round-score-pill" id="practiceRoundScore" title="Điểm quy đổi thang 10 (0.25 điểm / câu đúng)">Điểm: 0.00 / 10</span>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnPracticeFinish" title="Kết thúc lượt hiện tại và tính điểm thang 10 theo số câu đã làm đúng">
+                <span>Chấm điểm</span>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnPracticeReshuffle" title="Rút ngẫu nhiên lượt 40 câu mới">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <polyline points="1 20 1 14 7 14"></polyline>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+                <span>Đổi 40 câu mới</span>
+              </button>
+            </div>
+          </div>
+
+          <article class="quiz-card" id="practiceCard">
+            <div class="card-progress-bar" aria-hidden="true">
+              <div class="card-progress-fill" id="practiceProgressFill" style="width: 0%"></div>
+            </div>
+
+            <div class="quiz-card-header">
+              <div class="meta-chips" id="practiceMetaChips">
+                <!-- Chapter, Original ID, Code -->
+              </div>
+              <div class="card-header-actions">
+                <button type="button" class="chip-action-btn is-hidden" id="btnPracticeRemoveWrong" title="Gỡ câu này khỏi danh sách câu từng làm sai">
+                  <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span>Gỡ câu sai</span>
+                </button>
+                <button type="button" class="star-btn" id="btnPracticeStar" aria-label="Đánh dấu sao câu hỏi" title="Đánh dấu sao (Phím S)">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="question-body">
+              <h2 class="question-text" id="practiceQuestionText"></h2>
+            </div>
+
+            <div class="options-list" id="practiceOptionsList" role="group" aria-label="Các phương án trả lời">
+              <!-- Options rendered via JS -->
+            </div>
+
+            <!-- Feedback Banner -->
+            <div class="feedback-panel is-hidden" id="practiceFeedback" aria-live="polite">
+              <div class="feedback-main">
+                <div class="feedback-status" id="practiceFeedbackStatus"></div>
+                <div class="feedback-badges">
+                  <span class="removed-wrong-badge is-hidden" id="practiceRemovedWrongNote">Đã gỡ khỏi danh sách câu sai ✓</span>
+                </div>
+              </div>
+              <div class="auto-advance-bar is-hidden" id="autoAdvanceBar">
+                <div class="auto-advance-fill" id="autoAdvanceFill"></div>
+              </div>
+            </div>
+          </article>
+
+          <div class="stage-footer">
+            <button type="button" class="btn btn-secondary" id="btnPracticePrev">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+              <span>Câu trước</span>
+            </button>
+
+            <span class="deck-remaining-hint" id="practiceRemainingHint"></span>
+
+            <button type="button" class="btn btn-primary" id="btnPracticeNext">
+              <span id="practiceNextLabel">Câu tiếp theo</span>
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 2: EXAM MODE
+      ================================================================= -->
+      <section class="view-section is-hidden" id="viewExam" aria-label="Chế độ thi thử tính giờ">
+        <!-- 2A. Exam Setup -->
+        <div class="exam-setup-layout" id="examSetupView">
+          <div class="setup-card">
+            <div class="setup-header">
+              <div>
+                <h2>Thi thử 40 câu (10 điểm)</h2>
+                <p class="setup-desc">Rút ngẫu nhiên 40 câu và đảo đáp án A/B/C/D, tính điểm theo số câu đúng (0.25 điểm/câu).</p>
+              </div>
+              <div class="setup-source-pill" id="examSourcePill">
+                <!-- Active source & count -->
+              </div>
+            </div>
+
+            <div class="setup-group">
+              <label class="setup-label">Thời gian làm bài</label>
+              <div class="choice-grid" id="examTimeChoices" role="radiogroup" aria-label="Chọn thời gian làm bài">
+                <button type="button" class="choice-pill" data-exam-time="15">15 phút</button>
+                <button type="button" class="choice-pill is-selected" data-exam-time="30">30 phút</button>
+                <button type="button" class="choice-pill" data-exam-time="45">45 phút</button>
+                <button type="button" class="choice-pill" data-exam-time="0">Không giới hạn</button>
+              </div>
+            </div>
+
+            <div class="setup-notice is-hidden" id="examSetupNotice" role="status"></div>
+
+            <div class="setup-footer">
+              <div class="setup-summary-text" id="examSetupSummary"></div>
+              <button type="button" class="btn btn-primary btn-lg" id="btnStartExam">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span>Bắt đầu làm bài</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="history-card" id="examHistorySection">
+            <div class="history-header">
+              <h3>Lịch sử thi thử gần đây</h3>
+              <span class="history-count" id="examHistoryCount">0 lượt</span>
+            </div>
+            <div class="history-list" id="examHistoryList">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 2B. Active Exam -->
+        <div class="exam-active-layout is-hidden" id="examActiveView">
+          <div class="exam-topbar">
+            <div class="exam-topbar-left">
+              <span class="exam-source-tag" id="examActiveSource">Tất cả</span>
+              <span class="exam-answered-counter" id="examAnsweredCounter">Đã làm: 0 / 40</span>
+            </div>
+
+            <div class="exam-timer" id="examTimerBadge" aria-live="off">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span id="examTimerDisplay">30:00</span>
+            </div>
+
+            <div class="exam-topbar-right">
+              <button type="button" class="btn btn-ghost btn-sm exam-drawer-btn" id="btnOpenExamDrawer">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="14" width="7" height="7"></rect>
+                  <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+                <span>Bảng câu</span>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnExamAbortPrompt">Thoát</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnExamSubmitPrompt">Nộp bài</button>
+            </div>
+          </div>
+
+          <div class="exam-workspace">
+            <div class="exam-question-col">
+              <article class="quiz-card">
+                <div class="quiz-card-header">
+                  <div class="meta-chips" id="examMetaChips"></div>
+                  <div class="card-header-actions">
+                    <button type="button" class="flag-btn" id="btnExamFlag" aria-label="Gắn cờ câu hỏi" title="Gắn cờ xem lại (Phím F)">
+                      <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                        <line x1="4" y1="22" x2="4" y2="15"></line>
+                      </svg>
+                      <span>Gắn cờ</span>
+                    </button>
+                    <button type="button" class="star-btn" id="btnExamStar" aria-label="Đánh dấu sao câu hỏi" title="Đánh dấu sao (Phím S)">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="question-body">
+                  <h2 class="question-text" id="examQuestionText"></h2>
+                </div>
+
+                <div class="options-list" id="examOptionsList" role="radiogroup" aria-label="Các phương án trả lời"></div>
+              </article>
+
+              <div class="stage-footer">
+                <button type="button" class="btn btn-secondary" id="btnExamPrev">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                  </svg>
+                  <span>Câu trước</span>
+                </button>
+                <span class="deck-remaining-hint" id="examProgressText">Câu 1 / 40</span>
+                <button type="button" class="btn btn-primary" id="btnExamNext">
+                  <span id="examNextLabel">Câu tiếp theo</span>
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Question Navigator Panel (Sidebar on Desktop, Drawer on Mobile) -->
+            <div class="exam-nav-backdrop is-hidden" id="examNavBackdrop"></div>
+            <aside class="exam-nav-panel" id="examNavPanel" aria-label="Bảng điều hướng câu hỏi">
+              <div class="exam-nav-header">
+                <h3>Bảng câu hỏi</h3>
+                <button type="button" class="icon-btn btn-close-drawer" id="btnCloseExamDrawer" aria-label="Đóng bảng câu hỏi">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+
+              <div class="exam-nav-stats" id="examNavStats"></div>
+
+              <div class="exam-nav-grid" id="examNavGrid"></div>
+
+              <div class="exam-nav-legend">
+                <span><i class="legend-dot legend-dot--current"></i> Đang xem</span>
+                <span><i class="legend-dot legend-dot--answered"></i> Đã làm</span>
+                <span><i class="legend-dot legend-dot--empty"></i> Chưa làm</span>
+                <span><i class="legend-dot legend-dot--flagged"></i> Gắn cờ</span>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-block" id="btnExamSubmitSidebar">Nộp bài thi</button>
+            </aside>
+          </div>
+        </div>
+
+        <!-- 2C. Exam Result & Review -->
+        <div class="exam-result-layout is-hidden" id="examResultView">
+          <div class="result-hero-card">
+            <div class="score-ring-wrap">
+              <svg class="score-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="score-ring-bg" cx="60" cy="60" r="52"></circle>
+                <circle class="score-ring-fill" id="resultScoreRing" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="326.73"></circle>
+              </svg>
+              <div class="score-ring-center">
+                <strong id="resultScore10">0.00</strong>
+                <span>/ 10 điểm</span>
+              </div>
+            </div>
+
+            <div class="result-summary-body">
+              <div class="result-heading-row">
+                <span class="grade-badge" id="resultGradeBadge">Hoàn thành</span>
+                <span class="result-meta-time" id="resultTimeTaken"></span>
+              </div>
+              <h2 id="resultHeadline">Kết quả bài thi thử</h2>
+
+              <div class="result-stats-row">
+                <div class="result-stat">
+                  <span>Đúng / Tổng</span>
+                  <strong id="resultCorrectTotal">0 / 0</strong>
+                </div>
+                <div class="result-stat">
+                  <span>Tỷ lệ chính xác</span>
+                  <strong id="resultPercent">0%</strong>
+                </div>
+                <div class="result-stat">
+                  <span>Câu sai</span>
+                  <strong class="text-danger" id="resultWrongCount">0</strong>
+                </div>
+                <div class="result-stat">
+                  <span>Bỏ trống</span>
+                  <strong class="text-muted" id="resultUnansweredCount">0</strong>
+                </div>
+              </div>
+
+              <div class="result-actions">
+                <button type="button" class="btn btn-primary" id="btnExamRetake">Thi đề mới</button>
+                <button type="button" class="btn btn-secondary is-hidden" id="btnExamPracticeWrong">Ôn ngay các câu sai</button>
+                <button type="button" class="btn btn-ghost" id="btnExamBackSetup">Về cài đặt thi</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="exam-review-section">
+            <div class="review-header">
+              <h3>Xem lại chi tiết bài làm</h3>
+              <div class="review-filter-tabs" id="examReviewFilters" role="tablist">
+                <button type="button" class="review-tab is-active" data-review-filter="all" id="reviewTabAll">Tất cả (0)</button>
+                <button type="button" class="review-tab" data-review-filter="wrong" id="reviewTabWrong">Chỉ câu sai (0)</button>
+                <button type="button" class="review-tab" data-review-filter="flagged" id="reviewTabFlagged">Chỉ câu gắn cờ (0)</button>
+              </div>
+            </div>
+
+            <div class="review-list" id="examReviewList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 3: BANK & FLASHCARD MODE
+      ================================================================= -->
+      <section class="view-section is-hidden" id="viewBank" aria-label="Ngân hàng câu hỏi và Thẻ Flashcard">
+        <div class="bank-toolbar">
+          <div class="submode-switch" role="tablist" aria-label="Chế độ xem ngân hàng">
+            <button type="button" class="submode-btn is-active" role="tab" aria-selected="true" data-bank-submode="flashcard" id="subtabFlashcard">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <path d="M12 4v16"></path>
+              </svg>
+              <span>Thẻ Flashcard</span>
+            </button>
+            <button type="button" class="submode-btn" role="tab" aria-selected="false" data-bank-submode="list" id="subtabList">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span>Danh sách tra cứu</span>
+            </button>
+          </div>
+
+          <div class="bank-toolbar-right" id="bankFlashcardTools">
+            <label class="switch-control switch-control--sm">
+              <input type="checkbox" id="toggleFlashcardOptions" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-label">Hiện A/B/C/D mặt trước</span>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnFlashcardShuffle">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+              </svg>
+              <span>Trộn thẻ</span>
+            </button>
+          </div>
+
+          <div class="bank-toolbar-right is-hidden" id="bankListTools">
+            <label class="switch-control switch-control--sm">
+              <input type="checkbox" id="toggleBankShowAnswers" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-label">Hiện tất cả đáp án</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3A. Flashcard View -->
+        <div class="flashcard-stage" id="bankFlashcardView">
+          <div class="state-card is-hidden" id="flashcardEmptyState">
+            <div class="state-icon" aria-hidden="true">🗂️</div>
+            <h2>Không có thẻ nào khớp bộ lọc</h2>
+            <p>Hãy chuyển sang bộ lọc khác để tiếp tục ôn tập bằng thẻ Flashcard.</p>
+            <button type="button" class="btn btn-primary" id="btnFlashcardBackAll">Xem tất cả câu hỏi</button>
+          </div>
+
+          <div id="flashcardActiveStage">
+            <div class="fc-progress-row">
+              <span class="progress-counter" id="fcCounter">Thẻ 1 / 5</span>
+              <div class="fc-progress-track" aria-hidden="true">
+                <div class="fc-progress-fill" id="fcProgressFill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="flashcard-scene">
+              <div class="flashcard-card" id="flashcardCard" tabindex="0" role="button" aria-label="Nhấn để lật thẻ Flashcard">
+                <!-- Front -->
+                <div class="flashcard-face flashcard-face--front">
+                  <div class="fc-face-header">
+                    <div class="meta-chips" id="fcFrontMeta"></div>
+                    <div class="card-header-actions">
+                      <button type="button" class="star-btn" id="btnFcStarFront" aria-label="Đánh dấu sao câu hỏi" title="Đánh dấu sao (Phím S)">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="fc-front-content">
+                    <span class="fc-eyebrow">CÂU HỎI</span>
+                    <h2 class="fc-question-text" id="fcQuestionText"></h2>
+                    <div class="fc-front-options is-hidden" id="fcFrontOptions"></div>
+                  </div>
+                  <div class="fc-face-footer">
+                    <span class="fc-flip-hint">Nhấn vào thẻ hoặc phím <kbd>Space</kbd> để lật xem đáp án</span>
+                  </div>
+                </div>
+
+                <!-- Back -->
+                <div class="flashcard-face flashcard-face--back">
+                  <div class="fc-face-header">
+                    <span class="pdf-ref-badge" id="fcPdfRef"></span>
+                    <div class="card-header-actions">
+                      <button type="button" class="star-btn" id="btnFcStarBack" aria-label="Đánh dấu sao câu hỏi" title="Đánh dấu sao (Phím S)">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="fc-back-content">
+                    <div class="fc-answer-hero">
+                      <span class="fc-answer-label">Đáp án đúng nguyên văn</span>
+                      <div class="fc-answer-value" id="fcCorrectAnswerBox"></div>
+                    </div>
+
+                    <div class="fc-all-options-wrap">
+                      <span class="fc-options-heading">Toàn bộ phương án gốc:</span>
+                      <div class="fc-options-list" id="fcBackOptionsList"></div>
+                    </div>
+                  </div>
+
+                  <div class="fc-face-footer">
+                    <span class="fc-flip-hint">Nhấn để úp lại mặt câu hỏi</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fc-controls">
+              <button type="button" class="btn btn-secondary" id="btnFcPrev">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="19" y1="12" x2="5" y2="12"></line>
+                  <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+                <span>Thẻ trước</span>
+              </button>
+
+              <button type="button" class="btn btn-primary" id="btnFcFlip">Lật thẻ</button>
+
+              <button type="button" class="btn btn-ghost" id="btnFcToggleWrong" title="Thêm hoặc gỡ khỏi danh sách câu cần ôn lại">
+                <span id="fcToggleWrongText">Đánh dấu cần ôn</span>
+              </button>
+
+              <button type="button" class="btn btn-secondary" id="btnFcNext">
+                <span>Thẻ tiếp</span>
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                  <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3B. Bank List Search View -->
+        <div class="bank-list-stage is-hidden" id="bankListView">
+          <div class="search-bar-card">
+            <div class="search-input-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                id="bankSearchInput"
+                class="search-input"
+                placeholder="Tìm kiếm câu hỏi hoặc đáp án (hỗ trợ gõ không dấu)..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" class="search-clear-btn is-hidden" id="btnClearSearch" aria-label="Xóa từ khóa tìm kiếm">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+            <div class="search-meta-row">
+              <span id="bankSearchCount">Hiển thị 0 câu hỏi</span>
+            </div>
+          </div>
+
+          <div class="bank-list-container" id="bankListContainer"></div>
+
+          <div class="bank-load-more is-hidden" id="bankLoadMoreWrap">
+            <button type="button" class="btn btn-secondary" id="btnBankLoadMore">Xem thêm câu hỏi</button>
+            <button type="button" class="btn btn-ghost" id="btnBankShowAll">Hiển thị tất cả</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- STATS & PROGRESS MODAL -->
+  <div class="modal-backdrop is-hidden" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+    <div class="modal-card modal-card--lg">
+      <div class="modal-header">
+        <h2 id="statsModalTitle">Thống kê &amp; Tiến độ học tập</h2>
+        <button type="button" class="icon-btn" id="btnCloseStatsModal" aria-label="Đóng">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="stats-grid" id="statsModalGrid"></div>
+
+        <div class="stats-section">
+          <h3>Lịch sử bài thi thử gần nhất</h3>
+          <div class="history-list" id="statsModalHistory"></div>
+        </div>
+
+        <div class="danger-zone">
+          <div>
+            <h4>Đặt lại dữ liệu học tập</h4>
+            <p>Xóa toàn bộ thống kê đúng/sai, chuỗi streak, danh sách câu đánh dấu sao, câu từng làm sai và lịch sử thi thử.</p>
+          </div>
+          <button type="button" class="btn btn-danger" id="btnRequestResetData">Đặt lại dữ liệu học</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRMATION MODAL -->
+  <div class="modal-backdrop is-hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="confirmModalTitle">Xác nhận</h2>
+        <button type="button" class="icon-btn" id="btnCloseConfirmModal" aria-label="Đóng">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-message" id="confirmModalMessage"></p>
+        <div class="confirm-extra is-hidden" id="confirmModalExtra"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnConfirmCancel">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmOk">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST REGION -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- CLASSIC SCRIPTS (Zero-build, file:// compatible) -->
+  <script src="./data/questions.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
