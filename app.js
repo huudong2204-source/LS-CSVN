@@ -1,16 +1,8 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'vlu_lsdcsvn_hk261_state_v1';
-  var PRACTICE_ROUND_SIZE = 40;
-  var MAX_SCORE = 10;
-  var BANK_PAGE_SIZE = 40;
-  var MAX_EXAM_HISTORY = 25;
-  var AUTO_ADVANCE_DELAY_MS = 800;
-
-  /* ========================================================================
-     1. Pure Utility Functions (Verbatim Safe & Vietnamese Search)
-     ======================================================================== */
+  const STORAGE_KEY = 'vlu_lsdcsvn_hk261_state_v1';
+  const BANK_PAGE_SIZE = 30;
 
   function fisherYatesShuffle(list) {
     var arr = list.slice();
@@ -224,15 +216,6 @@
     return mm + ':' + ss;
   }
 
-  function formatDurationHuman(totalSeconds) {
-    var secs = Math.max(0, Math.floor(totalSeconds));
-    var m = Math.floor(secs / 60);
-    var s = secs % 60;
-    if (m === 0) return s + ' giây';
-    if (s === 0) return m + ' phút';
-    return m + ' phút ' + s + ' giây';
-  }
-
   function formatDateTime(ts) {
     try {
       var d = new Date(ts);
@@ -245,355 +228,6 @@
       return '';
     }
   }
-
-  function createCheckIcon() {
-    var span = document.createElement('span');
-    span.className = 'option-status-icon';
-    span.setAttribute('aria-hidden', 'true');
-    span.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-    return span;
-  }
-
-  function createCrossIcon() {
-    var span = document.createElement('span');
-    span.className = 'option-status-icon';
-    span.setAttribute('aria-hidden', 'true');
-    span.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
-    return span;
-  }
-
-  /* ========================================================================
-     2. Application State & Persistence
-     ======================================================================== */
-
-  var quizMeta = {};
-  var allQuestions = [];
-  var chaptersList = [];
-  var chapterNameMap = new Map();
-  var searchIndexMap = new Map();
-
-  function getDefaultPersistentState() {
-    var prefersDark = false;
-    try {
-      prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    } catch (e) {}
-
-    return {
-      stats: {
-        totalAnswered: 0,
-        totalCorrect: 0,
-        totalWrong: 0,
-        currentStreak: 0,
-        bestStreak: 0
-      },
-      starredIds: new Set(),
-      wrongIds: new Set(),
-      examHistory: [],
-      settings: {
-        theme: prefersDark ? 'dark' : 'light',
-        randomOrder: true,
-        shuffleOptions: true,
-        autoAdvance: false,
-        activeFilter: 'all',
-        activeMode: 'practice',
-        bankSubMode: 'flashcard',
-        showBankAnswers: true,
-        flashcardShowOptions: false,
-        examCount: '40',
-        examTime: 30
-      }
-    };
-  }
-
-  var state = getDefaultPersistentState();
-
-  function loadPersistedState() {
-    var defaults = getDefaultPersistentState();
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaults;
-      var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return defaults;
-
-      var s = defaults;
-      if (parsed.stats && typeof parsed.stats === 'object') {
-        s.stats.totalAnswered = Number(parsed.stats.totalAnswered) || 0;
-        s.stats.totalCorrect = Number(parsed.stats.totalCorrect) || 0;
-        s.stats.totalWrong = Number(parsed.stats.totalWrong) || 0;
-        s.stats.currentStreak = Number(parsed.stats.currentStreak) || 0;
-        s.stats.bestStreak = Number(parsed.stats.bestStreak) || 0;
-      }
-      if (Array.isArray(parsed.starredIds)) {
-        s.starredIds = new Set(parsed.starredIds);
-      }
-      if (Array.isArray(parsed.wrongIds)) {
-        s.wrongIds = new Set(parsed.wrongIds);
-      }
-      if (Array.isArray(parsed.examHistory)) {
-        s.examHistory = parsed.examHistory.slice(0, MAX_EXAM_HISTORY);
-      }
-      if (parsed.settings && typeof parsed.settings === 'object') {
-        var ps = parsed.settings;
-        if (ps.theme === 'dark' || ps.theme === 'light') s.settings.theme = ps.theme;
-        // Fixed defaults: always random questions, always shuffle options A/B/C/D, manual advance
-        s.settings.randomOrder = true;
-        s.settings.shuffleOptions = true;
-        s.settings.autoAdvance = false;
-        if (ps.activeFilter === 'all' || ps.activeFilter === 'starred' || ps.activeFilter === 'wrong') {
-          s.settings.activeFilter = ps.activeFilter;
-        }
-        if (ps.activeMode === 'practice' || ps.activeMode === 'exam' || ps.activeMode === 'bank') {
-          s.settings.activeMode = ps.activeMode;
-        }
-        if (ps.bankSubMode === 'flashcard' || ps.bankSubMode === 'list') {
-          s.settings.bankSubMode = ps.bankSubMode;
-        }
-        if (typeof ps.showBankAnswers === 'boolean') s.settings.showBankAnswers = ps.showBankAnswers;
-        if (typeof ps.flashcardShowOptions === 'boolean') s.settings.flashcardShowOptions = ps.flashcardShowOptions;
-        s.settings.examCount = '40';
-        if (typeof ps.examTime === 'number' && !isNaN(ps.examTime)) s.settings.examTime = ps.examTime;
-      }
-      return s;
-    } catch (e) {
-      return defaults;
-    }
-  }
-
-  function saveState() {
-    try {
-      var payload = {
-        stats: state.stats,
-        starredIds: Array.from(state.starredIds),
-        wrongIds: Array.from(state.wrongIds),
-        examHistory: state.examHistory.slice(0, MAX_EXAM_HISTORY),
-        settings: state.settings
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (e) {
-      // Gracefully continue in-memory if storage is blocked
-    }
-  }
-
-  /* ========================================================================
-     3. Runtime Mode States
-     ======================================================================== */
-
-  var practice = {
-    deck: [],
-    index: 0,
-    completed: false,
-    records: new Map(), // deckIdx -> { displayOptions, chosenDisplayKey, isCorrect, autoRemovedWrong }
-    roundCorrect: 0,
-    roundWrong: 0,
-    roundWrongIds: new Set(),
-    autoAdvanceTimer: null
-  };
-
-  var exam = {
-    phase: 'setup', // 'setup' | 'active' | 'result'
-    sourceLabel: 'Tất cả',
-    questions: [], // { question, displayOptions }
-    answers: new Map(), // examIdx -> displayKey
-    flags: new Set(), // examIdx
-    currentIdx: 0,
-    timeLimitSec: 1800,
-    remainingSec: 1800,
-    elapsedSec: 0,
-    startedAt: 0,
-    timerId: null,
-    result: null,
-    reviewFilter: 'all' // 'all' | 'wrong' | 'flagged'
-  };
-
-  var bank = {
-    fcDeck: [],
-    fcIndex: 0,
-    fcFlipped: false,
-    searchQuery: '',
-    visibleLimit: BANK_PAGE_SIZE,
-    revealedIds: new Set()
-  };
-
-  var confirmCallback = null;
-
-  /* ========================================================================
-     4. DOM References
-     ======================================================================== */
-
-  var dom = {
-    appTitle: document.getElementById('appTitle'),
-    appSubtitle: document.getElementById('appSubtitle'),
-    modeTabs: Array.prototype.slice.call(document.querySelectorAll('.mode-tab')),
-    btnOpenStats: document.getElementById('btnOpenStats'),
-    headerStreakVal: document.getElementById('headerStreakVal'),
-    headerAccuracyVal: document.getElementById('headerAccuracyVal'),
-    btnToggleTheme: document.getElementById('btnToggleTheme'),
-
-    controlRibbon: document.getElementById('controlRibbon'),
-    filterBar: document.getElementById('filterBar'),
-
-    dataErrorState: document.getElementById('dataErrorState'),
-    dataErrorMessage: document.getElementById('dataErrorMessage'),
-
-    // Views
-    viewPractice: document.getElementById('viewPractice'),
-    viewExam: document.getElementById('viewExam'),
-    viewBank: document.getElementById('viewBank'),
-
-    // Practice
-    practiceEmptyState: document.getElementById('practiceEmptyState'),
-    practiceEmptyTitle: document.getElementById('practiceEmptyTitle'),
-    practiceEmptyDesc: document.getElementById('practiceEmptyDesc'),
-    btnPracticeBackAll: document.getElementById('btnPracticeBackAll'),
-    practiceCompleteState: document.getElementById('practiceCompleteState'),
-    completeGradeBadge: document.getElementById('completeGradeBadge'),
-    completeScoreVal: document.getElementById('completeScoreVal'),
-    practiceCompleteSub: document.getElementById('practiceCompleteSub'),
-    completeScore: document.getElementById('completeScore'),
-    completeCorrect: document.getElementById('completeCorrect'),
-    completeWrong: document.getElementById('completeWrong'),
-    completeRate: document.getElementById('completeRate'),
-    btnPracticeRestart: document.getElementById('btnPracticeRestart'),
-    practiceRestartLabel: document.getElementById('practiceRestartLabel'),
-    btnPracticeReviewRoundWrong: document.getElementById('btnPracticeReviewRoundWrong'),
-    btnPracticeBackToQuestions: document.getElementById('btnPracticeBackToQuestions'),
-    practiceActiveStage: document.getElementById('practiceActiveStage'),
-    practiceCounter: document.getElementById('practiceCounter'),
-    practiceRoundCorrect: document.getElementById('practiceRoundCorrect'),
-    practiceRoundWrong: document.getElementById('practiceRoundWrong'),
-    practiceRoundScore: document.getElementById('practiceRoundScore'),
-    btnPracticeFinish: document.getElementById('btnPracticeFinish'),
-    btnPracticeReshuffle: document.getElementById('btnPracticeReshuffle'),
-    practiceProgressFill: document.getElementById('practiceProgressFill'),
-    practiceMetaChips: document.getElementById('practiceMetaChips'),
-    btnPracticeRemoveWrong: document.getElementById('btnPracticeRemoveWrong'),
-    btnPracticeStar: document.getElementById('btnPracticeStar'),
-    practiceQuestionText: document.getElementById('practiceQuestionText'),
-    practiceOptionsList: document.getElementById('practiceOptionsList'),
-    practiceFeedback: document.getElementById('practiceFeedback'),
-    practiceFeedbackStatus: document.getElementById('practiceFeedbackStatus'),
-    practiceRemovedWrongNote: document.getElementById('practiceRemovedWrongNote'),
-    autoAdvanceBar: document.getElementById('autoAdvanceBar'),
-    autoAdvanceFill: document.getElementById('autoAdvanceFill'),
-    btnPracticePrev: document.getElementById('btnPracticePrev'),
-    practiceRemainingHint: document.getElementById('practiceRemainingHint'),
-    btnPracticeNext: document.getElementById('btnPracticeNext'),
-    practiceNextLabel: document.getElementById('practiceNextLabel'),
-
-    // Exam Setup
-    examSetupView: document.getElementById('examSetupView'),
-    examSourcePill: document.getElementById('examSourcePill'),
-    examTimeChoices: document.getElementById('examTimeChoices'),
-    examSetupNotice: document.getElementById('examSetupNotice'),
-    examSetupSummary: document.getElementById('examSetupSummary'),
-    btnStartExam: document.getElementById('btnStartExam'),
-    examHistoryCount: document.getElementById('examHistoryCount'),
-    examHistoryList: document.getElementById('examHistoryList'),
-
-    // Exam Active
-    examActiveView: document.getElementById('examActiveView'),
-    examActiveSource: document.getElementById('examActiveSource'),
-    examAnsweredCounter: document.getElementById('examAnsweredCounter'),
-    examTimerBadge: document.getElementById('examTimerBadge'),
-    examTimerDisplay: document.getElementById('examTimerDisplay'),
-    btnOpenExamDrawer: document.getElementById('btnOpenExamDrawer'),
-    btnExamAbortPrompt: document.getElementById('btnExamAbortPrompt'),
-    btnExamSubmitPrompt: document.getElementById('btnExamSubmitPrompt'),
-    examMetaChips: document.getElementById('examMetaChips'),
-    btnExamFlag: document.getElementById('btnExamFlag'),
-    btnExamStar: document.getElementById('btnExamStar'),
-    examQuestionText: document.getElementById('examQuestionText'),
-    examOptionsList: document.getElementById('examOptionsList'),
-    btnExamPrev: document.getElementById('btnExamPrev'),
-    examProgressText: document.getElementById('examProgressText'),
-    btnExamNext: document.getElementById('btnExamNext'),
-    examNextLabel: document.getElementById('examNextLabel'),
-    examNavBackdrop: document.getElementById('examNavBackdrop'),
-    examNavPanel: document.getElementById('examNavPanel'),
-    btnCloseExamDrawer: document.getElementById('btnCloseExamDrawer'),
-    examNavStats: document.getElementById('examNavStats'),
-    examNavGrid: document.getElementById('examNavGrid'),
-    btnExamSubmitSidebar: document.getElementById('btnExamSubmitSidebar'),
-
-    // Exam Result
-    examResultView: document.getElementById('examResultView'),
-    resultScoreRing: document.getElementById('resultScoreRing'),
-    resultScore10: document.getElementById('resultScore10'),
-    resultGradeBadge: document.getElementById('resultGradeBadge'),
-    resultTimeTaken: document.getElementById('resultTimeTaken'),
-    resultHeadline: document.getElementById('resultHeadline'),
-    resultCorrectTotal: document.getElementById('resultCorrectTotal'),
-    resultPercent: document.getElementById('resultPercent'),
-    resultWrongCount: document.getElementById('resultWrongCount'),
-    resultUnansweredCount: document.getElementById('resultUnansweredCount'),
-    btnExamRetake: document.getElementById('btnExamRetake'),
-    btnExamPracticeWrong: document.getElementById('btnExamPracticeWrong'),
-    btnExamBackSetup: document.getElementById('btnExamBackSetup'),
-    examReviewFilters: document.getElementById('examReviewFilters'),
-    reviewTabAll: document.getElementById('reviewTabAll'),
-    reviewTabWrong: document.getElementById('reviewTabWrong'),
-    reviewTabFlagged: document.getElementById('reviewTabFlagged'),
-    examReviewList: document.getElementById('examReviewList'),
-
-    // Bank & Flashcard
-    subtabFlashcard: document.getElementById('subtabFlashcard'),
-    subtabList: document.getElementById('subtabList'),
-    bankFlashcardTools: document.getElementById('bankFlashcardTools'),
-    bankListTools: document.getElementById('bankListTools'),
-    toggleFlashcardOptions: document.getElementById('toggleFlashcardOptions'),
-    btnFlashcardShuffle: document.getElementById('btnFlashcardShuffle'),
-    toggleBankShowAnswers: document.getElementById('toggleBankShowAnswers'),
-    bankFlashcardView: document.getElementById('bankFlashcardView'),
-    flashcardEmptyState: document.getElementById('flashcardEmptyState'),
-    btnFlashcardBackAll: document.getElementById('btnFlashcardBackAll'),
-    flashcardActiveStage: document.getElementById('flashcardActiveStage'),
-    fcCounter: document.getElementById('fcCounter'),
-    fcProgressFill: document.getElementById('fcProgressFill'),
-    flashcardCard: document.getElementById('flashcardCard'),
-    fcFrontMeta: document.getElementById('fcFrontMeta'),
-    btnFcStarFront: document.getElementById('btnFcStarFront'),
-    fcQuestionText: document.getElementById('fcQuestionText'),
-    fcFrontOptions: document.getElementById('fcFrontOptions'),
-    fcPdfRef: document.getElementById('fcPdfRef'),
-    btnFcStarBack: document.getElementById('btnFcStarBack'),
-    fcCorrectAnswerBox: document.getElementById('fcCorrectAnswerBox'),
-    fcBackOptionsList: document.getElementById('fcBackOptionsList'),
-    btnFcPrev: document.getElementById('btnFcPrev'),
-    btnFcFlip: document.getElementById('btnFcFlip'),
-    btnFcToggleWrong: document.getElementById('btnFcToggleWrong'),
-    fcToggleWrongText: document.getElementById('fcToggleWrongText'),
-    btnFcNext: document.getElementById('btnFcNext'),
-
-    bankListView: document.getElementById('bankListView'),
-    bankSearchInput: document.getElementById('bankSearchInput'),
-    btnClearSearch: document.getElementById('btnClearSearch'),
-    bankSearchCount: document.getElementById('bankSearchCount'),
-    bankListContainer: document.getElementById('bankListContainer'),
-    bankLoadMoreWrap: document.getElementById('bankLoadMoreWrap'),
-    btnBankLoadMore: document.getElementById('btnBankLoadMore'),
-    btnBankShowAll: document.getElementById('btnBankShowAll'),
-
-    // Modals & Toast
-    statsModal: document.getElementById('statsModal'),
-    btnCloseStatsModal: document.getElementById('btnCloseStatsModal'),
-    statsModalGrid: document.getElementById('statsModalGrid'),
-    statsModalHistory: document.getElementById('statsModalHistory'),
-    btnRequestResetData: document.getElementById('btnRequestResetData'),
-
-    confirmModal: document.getElementById('confirmModal'),
-    btnCloseConfirmModal: document.getElementById('btnCloseConfirmModal'),
-    confirmModalTitle: document.getElementById('confirmModalTitle'),
-    confirmModalMessage: document.getElementById('confirmModalMessage'),
-    confirmModalExtra: document.getElementById('confirmModalExtra'),
-    btnConfirmCancel: document.getElementById('btnConfirmCancel'),
-    btnConfirmOk: document.getElementById('btnConfirmOk'),
-
-    toastContainer: document.getElementById('toastContainer')
-  };
-
-  /* ========================================================================
-     5. Data Loading & Indexing
-     ======================================================================== */
 
   function loadQuizData() {
     if (window.QUIZ_DATA && Array.isArray(window.QUIZ_DATA.questions)) {
@@ -615,2096 +249,963 @@
       });
   }
 
-  function processLoadedData(data) {
-    quizMeta = data.meta && typeof data.meta === 'object' ? data.meta : {};
-    allQuestions = data.questions.filter(function (q) {
-      return q && typeof q === 'object' && q.options && typeof q.options === 'object';
-    });
+  const $ = id => document.getElementById(id);
+  const navItems = [
+    ['home', 'Trang chủ', 'home'], ['wrong', 'Câu sai', 'alert'], ['saved', 'Đã lưu', 'bookmark'],
+    ['bank', 'Tra cứu', 'search'], ['history', 'Lịch sử', 'chart']
+  ];
+  const chapterTopics = [
+    'Đảng ra đời và lãnh đạo đấu tranh giành chính quyền (1930–1945)',
+    'Đảng lãnh đạo kháng chiến, giải phóng dân tộc và thống nhất đất nước (1945–1975)',
+    'Đảng lãnh đạo xây dựng chủ nghĩa xã hội và tiến hành công cuộc đổi mới (từ 1975)'
+  ];
+  const chapterColors = ['#dc2626', '#f97316', '#059669'];
+  const examSizes = [40, 50, 60];
+  const examTimes = [15, 30, 45, 0];
+  let questions = [];
+  const byId = new Map();
+  const chapters = new Map();
+  const searchIndex = new Map();
+  let state;
+  let view = 'home';
+  let session = null;
+  let timer = null;
+  let advanceTimer = null;
+  let toastTimer = null;
+  let confirmAction = null;
+  let randomCount = 0;
+  let reviewFilter = 'all';
+  const collectionChapter = { wrong: 0, saved: 0 };
+  const bank = { query: '', chapter: 0, page: 1 };
+  let flash = null;
 
-    // Build real chapter counts from actual questions array
-    var metaChapterNames = new Map();
-    if (Array.isArray(quizMeta.chapters)) {
-      quizMeta.chapters.forEach(function (ch) {
-        if (ch && ch.id !== undefined && ch.name) {
-          metaChapterNames.set(Number(ch.id), String(ch.name));
-        }
-      });
-    }
-
-    var countByChapter = new Map();
-    allQuestions.forEach(function (q) {
-      var chId = Number(q.chapter);
-      if (!isNaN(chId)) {
-        countByChapter.set(chId, (countByChapter.get(chId) || 0) + 1);
+  function indexBank(data) {
+    questions = data.questions.filter(q => q && Number.isInteger(q.id) && q.options &&
+      typeof q.options === 'object' && Object.hasOwn(q.options, resolveCorrectKey(q)));
+    if (!questions.length) throw new Error('Ngân hàng chưa có câu hỏi.');
+    const names = new Map((data.meta?.chapters || []).map(ch => [Number(ch.id), ch.name]));
+    for (const q of questions) {
+      const id = Number(q.chapter);
+      const label = names.get(id) || `Chương ${id}`;
+      if (!chapters.has(id)) {
+        chapters.set(id, { id, label, topic: chapterTopics[id - 1] || label, questions: [] });
       }
-    });
+      chapters.get(id).questions.push(q);
+      byId.set(q.id, q);
+      searchIndex.set(q.id, normalizeVietnamese([`#${q.id}`, q.code, label, `Trang ${q.page}`, q.question, ...Object.values(q.options)].join(' ')));
+    }
+    randomCount = questions.length;
+  }
 
-    chaptersList = Array.from(countByChapter.keys())
-      .sort(function (a, b) { return a - b; })
-      .map(function (chId) {
-        var name = metaChapterNames.get(chId) || ('Chương ' + chId);
-        chapterNameMap.set(chId, name);
-        return {
-          id: chId,
-          name: name,
-          count: countByChapter.get(chId)
-        };
-      });
-
-    // Build normalized search index without ever mutating original question data
-    searchIndexMap.clear();
-    allQuestions.forEach(function (q) {
-      var parts = [
-        q.question,
-        q.code,
-        '#' + q.id,
-        String(q.id),
-        q.page != null ? ('trang ' + q.page) : '',
-        getChapterLabel(q.chapter)
-      ];
-      var keys = getSortedOptionKeys(q.options);
-      for (var i = 0; i < keys.length; i++) {
-        parts.push(q.options[keys[i]]);
+  function makeState(raw = {}) {
+    const settings = raw.settings || {};
+    const stats = raw.stats || {};
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    const ids = list => new Set(Array.isArray(list) ? list.map(Number).filter(id => byId.has(id)) : []);
+    const bool = (key, fallback) => typeof settings[key] === 'boolean' ? settings[key] : fallback;
+    const byQuestion = {};
+    for (const [id, record] of Object.entries(raw.byQuestion || {})) {
+      if (byId.has(Number(id)) && record) byQuestion[id] = { right: count(record.right), wrong: count(record.wrong) };
+    }
+    return {
+      stats: {
+        totalCorrect: count(stats.totalCorrect), totalWrong: count(stats.totalWrong),
+        totalAnswered: count(stats.totalCorrect) + count(stats.totalWrong),
+        currentStreak: count(stats.currentStreak), bestStreak: count(stats.bestStreak)
+      },
+      byQuestion,
+      starredIds: ids(raw.starredIds),
+      wrongIds: ids(raw.wrongIds),
+      examHistory: (Array.isArray(raw.examHistory) ? raw.examHistory : []).filter(h =>
+        h && Number.isFinite(h.timestamp) && Number.isFinite(h.score10) && h.score10 >= 0 && h.score10 <= 10 &&
+        Number.isInteger(h.total) && h.total > 0 && Number.isInteger(h.correct) && h.correct >= 0 && h.correct <= h.total
+      ).slice(0, 50).map(h => ({
+        title: String(h.title || `Thi thử · ${h.sourceLabel || 'Tất cả'}`),
+        timestamp: h.timestamp, score10: h.score10, total: h.total, correct: h.correct, durationSec: count(h.durationSec)
+      })),
+      settings: {
+        theme: ['dark', 'light'].includes(settings.theme) ? settings.theme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+        shuffleOptions: bool('shuffleOptions', true), instantFeedback: bool('instantFeedback', true),
+        autoAdvance: bool('autoAdvance', false), autoRemoveWrong: bool('autoRemoveWrong', true),
+        showBankAnswers: bool('showBankAnswers', true), flashcardShowOptions: bool('flashcardShowOptions', false),
+        examCount: examSizes.includes(Number(settings.examCount)) ? Number(settings.examCount) : 60,
+        examTime: examTimes.includes(settings.examTime) ? settings.examTime : 45, balanced: bool('balanced', true)
       }
-      searchIndexMap.set(q.id, normalizeVietnamese(parts.join(' ')));
-    });
-
-    // Update compact header subtitle
-    var total = allQuestions.length;
-    dom.appSubtitle.textContent = total + ' câu hỏi • 40 câu / lượt (10 điểm)';
+    };
   }
 
-  function getChapterLabel(chapterId) {
-    var num = Number(chapterId);
-    if (chapterNameMap.has(num)) return chapterNameMap.get(num);
-    return chapterId != null ? ('Chương ' + chapterId) : 'Khác';
+  function loadState() {
+    try { return makeState(JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); }
+    catch { return makeState(); }
   }
 
-  function getFilterLabel(filterKey) {
-    if (filterKey === 'all') return 'Tất cả';
-    if (filterKey === 'starred') return 'Câu đã đánh dấu';
-    if (filterKey === 'wrong') return 'Câu từng làm sai';
-    if (filterKey.indexOf('ch:') === 0) {
-      var chId = Number(filterKey.slice(3));
-      return getChapterLabel(chId);
+  function serializableState() {
+    return { ...state, starredIds: [...state.starredIds], wrongIds: [...state.wrongIds] };
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serializableState())); } catch {}
+    updateHeader();
+  }
+
+  function recordAnswer(item) {
+    const correct = item.chosen === item.display.correctDisplayKey;
+    const id = item.q.id;
+    const record = state.byQuestion[id] || (state.byQuestion[id] = { right: 0, wrong: 0 });
+    state.stats.totalAnswered++;
+    if (correct) {
+      record.right++;
+      state.stats.totalCorrect++;
+      state.stats.currentStreak++;
+      state.stats.bestStreak = Math.max(state.stats.bestStreak, state.stats.currentStreak);
+      if (state.settings.autoRemoveWrong) state.wrongIds.delete(id);
+    } else {
+      record.wrong++;
+      state.stats.totalWrong++;
+      state.stats.currentStreak = 0;
+      state.wrongIds.add(id);
     }
-    return 'Tất cả';
   }
 
-  function getFilteredQuestions(filterKey) {
-    var key = filterKey || state.settings.activeFilter;
-    if (key === 'all') return allQuestions.slice();
-    if (key === 'starred') {
-      return allQuestions.filter(function (q) { return state.starredIds.has(q.id); });
-    }
-    if (key === 'wrong') {
-      return allQuestions.filter(function (q) { return state.wrongIds.has(q.id); });
-    }
-    if (key.indexOf('ch:') === 0) {
-      var chId = Number(key.slice(3));
-      return allQuestions.filter(function (q) { return Number(q.chapter) === chId; });
-    }
-    return allQuestions.slice();
+  function toggleSaved(id) {
+    if (state.starredIds.has(id)) state.starredIds.delete(id);
+    else state.starredIds.add(id);
+    saveState();
+    showToast(state.starredIds.has(id) ? `Đã lưu câu #${id}.` : `Đã bỏ lưu câu #${id}.`);
   }
 
-  function validateActiveFilter() {
-    var f = state.settings.activeFilter;
-    if (f === 'all' || f === 'starred' || f === 'wrong') return;
-    state.settings.activeFilter = 'all';
+  function esc(text) {
+    return String(text ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
-  /* ========================================================================
-     6. Toast, Theme, Header Stats & Modals
-     ======================================================================== */
+  function icon(name, color = '') {
+    return `<svg class="icon ${color}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  }
+
+  function button(action, label, { value = '', kind = '', glyph = '', disabled = false, pressed, title = '' } = {}) {
+    return `<button type="button" class="btn ${kind}" data-action="${action}" data-value="${esc(value)}"
+      ${disabled ? 'disabled' : ''} ${pressed === undefined ? '' : `aria-pressed="${pressed}"`}
+      ${title ? `title="${esc(title)}" aria-label="${esc(title)}"` : ''}>${glyph ? icon(glyph) : ''}${esc(label)}</button>`;
+  }
+
+  function choice(action, value, label, selected) {
+    return `<button type="button" class="choice" data-action="${action}" data-value="${esc(value)}" aria-pressed="${selected}">${esc(label)}</button>`;
+  }
+
+  function checkbox(key, label, hint = '') {
+    return `<label class="check-label"><input type="checkbox" data-setting="${key}" ${state.settings[key] ? 'checked' : ''}>
+      <span>${esc(label)}</span>${hint ? `<span class="hint micro wide-only">${esc(hint)}</span>` : ''}</label>`;
+  }
+
+  function percent(part, total) { return total ? Math.round(part * 100 / total) : 0; }
+
+  function progress(part, total, color = '#10b981', extra = '') {
+    return `<div class="track ${extra}" aria-hidden="true"><span style="width:${percent(part, total)}%;--bar:${color}"></span></div>`;
+  }
+
+  function chapterTag(id) { return `<span class="tag ch-${Number(id)}">${esc(chapters.get(Number(id)).label)}</span>`; }
+
+  function chapterStats(ch) {
+    let mastered = 0, right = 0, wrong = 0, toReview = 0;
+    for (const q of ch.questions) {
+      const rec = state.byQuestion[q.id];
+      if (rec) { right += rec.right; wrong += rec.wrong; if (rec.right > 0) mastered++; }
+      if (state.wrongIds.has(q.id)) toReview++;
+    }
+    return { mastered, right, wrong, toReview };
+  }
 
   function showToast(message) {
-    var el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = message;
-    dom.toastContainer.appendChild(el);
-    setTimeout(function () {
-      el.style.opacity = '0';
-      el.style.transform = 'translateY(8px)';
-      el.style.transition = 'opacity 180ms ease, transform 180ms ease';
-      setTimeout(function () {
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }, 200);
-    }, 2400);
+    clearTimeout(toastTimer);
+    $('toast').textContent = message;
+    toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 2500);
   }
 
-  function applyTheme(theme) {
-    state.settings.theme = theme === 'dark' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', state.settings.theme);
-    saveState();
+  function ask(title, body, confirmLabel, callback, cancelLabel = 'Hủy') {
+    clearTimeout(advanceTimer);
+    $('dialog-title').textContent = title;
+    $('dialog-body').textContent = body;
+    $('dialog-cancel').textContent = cancelLabel;
+    $('dialog-confirm').textContent = confirmLabel;
+    confirmAction = callback;
+    $('confirm-dialog').showModal();
+    $('dialog-cancel').focus();
   }
 
-  function updateHeaderStats() {
-    var st = state.stats;
-    dom.headerStreakVal.textContent = String(st.currentStreak);
-    var acc = st.totalAnswered > 0
-      ? Math.round((st.totalCorrect / st.totalAnswered) * 100)
-      : 0;
-    dom.headerAccuracyVal.textContent = acc + '%';
+  function closeDialog() {
+    confirmAction = null;
+    if ($('confirm-dialog').open) $('confirm-dialog').close();
   }
 
-  function buildMetaChips(container, q, extra) {
-    container.textContent = '';
+  function setMenu(open) {
+    $('main-nav').classList.toggle('open', open);
+    $('menu-toggle').setAttribute('aria-expanded', String(open));
+    $('menu-toggle').setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu');
+  }
 
-    if (extra && extra.label) {
-      var lblChip = document.createElement('span');
-      lblChip.className = 'meta-chip meta-chip--chapter';
-      lblChip.textContent = extra.label;
-      container.appendChild(lblChip);
-    } else if (q.id !== undefined && q.id !== null) {
-      var idChip = document.createElement('span');
-      idChip.className = 'meta-chip';
-      idChip.textContent = 'Câu #' + q.id;
-      container.appendChild(idChip);
-    }
-
-    if (extra && extra.showWrongBadge && state.wrongIds.has(q.id)) {
-      var wChip = document.createElement('span');
-      wChip.className = 'meta-chip meta-chip--wrong';
-      wChip.textContent = 'Từng sai';
-      container.appendChild(wChip);
+  function updateHeader() {
+    document.documentElement.dataset.theme = state.settings.theme;
+    document.querySelector('meta[name="theme-color"]').content = state.settings.theme === 'dark' ? '#020617' : '#f8fafc';
+    $('theme-toggle').setAttribute('aria-pressed', String(state.settings.theme === 'dark'));
+    for (const tab of $('main-nav').children) {
+      const dest = tab.dataset.nav;
+      if (dest === view || (view === 'flash' && dest === flash?.origin)) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+      const badge = tab.querySelector('.nav-count');
+      if (badge) {
+        const count = dest === 'wrong' ? state.wrongIds.size : state.starredIds.size;
+        badge.textContent = count;
+        badge.hidden = count === 0;
+      }
     }
   }
 
-  function renderFilterBar() {
-    dom.filterBar.textContent = '';
-
-    var starredCount = allQuestions.reduce(function (acc, q) {
-      return acc + (state.starredIds.has(q.id) ? 1 : 0);
-    }, 0);
-    var wrongCount = allQuestions.reduce(function (acc, q) {
-      return acc + (state.wrongIds.has(q.id) ? 1 : 0);
-    }, 0);
-
-    var items = [
-      { key: 'all', label: 'Tất cả', count: allQuestions.length, cls: '' },
-      { key: 'starred', label: '⭐ Đánh dấu', count: starredCount, cls: 'filter-pill--star' },
-      { key: 'wrong', label: '❌ Câu sai', count: wrongCount, cls: 'filter-pill--wrong' }
-    ];
-
-    items.forEach(function (item) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'filter-pill' +
-        (item.cls ? ' ' + item.cls : '') +
-        (state.settings.activeFilter === item.key ? ' is-active' : '');
-      btn.setAttribute('data-filter', item.key);
-      btn.setAttribute('aria-pressed', state.settings.activeFilter === item.key ? 'true' : 'false');
-
-      var labelSpan = document.createElement('span');
-      labelSpan.textContent = item.label;
-      var countSpan = document.createElement('span');
-      countSpan.className = 'pill-count';
-      countSpan.textContent = String(item.count);
-
-      btn.appendChild(labelSpan);
-      btn.appendChild(countSpan);
-      dom.filterBar.appendChild(btn);
-    });
+  function showView(dest) {
+    view = dest;
+    setMenu(false);
+    render();
+    $('app').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
 
-  function syncSettingsToggles() {
-    dom.toggleBankShowAnswers.checked = state.settings.showBankAnswers;
-    dom.toggleFlashcardOptions.checked = state.settings.flashcardShowOptions;
-  }
-
-  function openConfirmModal(opts) {
-    dom.confirmModalTitle.textContent = opts.title || 'Xác nhận';
-    dom.confirmModalMessage.textContent = opts.message || '';
-    dom.btnConfirmOk.textContent = opts.okLabel || 'Xác nhận';
-    dom.btnConfirmOk.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
-
-    if (opts.extraItems && opts.extraItems.length) {
-      dom.confirmModalExtra.textContent = '';
-      opts.extraItems.forEach(function (it) {
-        var box = document.createElement('div');
-        box.className = 'confirm-extra-item';
-        var sp = document.createElement('span');
-        sp.textContent = it.label;
-        var st = document.createElement('strong');
-        st.textContent = String(it.value);
-        box.appendChild(sp);
-        box.appendChild(st);
-        dom.confirmModalExtra.appendChild(box);
-      });
-      dom.confirmModalExtra.classList.remove('is-hidden');
-    } else {
-      dom.confirmModalExtra.classList.add('is-hidden');
-    }
-
-    confirmCallback = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
-    dom.confirmModal.classList.remove('is-hidden');
-    dom.btnConfirmOk.focus();
-  }
-
-  function closeConfirmModal() {
-    dom.confirmModal.classList.add('is-hidden');
-    confirmCallback = null;
-  }
-
-  function renderHistoryItems(container, list) {
-    container.textContent = '';
-    if (!list || list.length === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'history-empty';
-      empty.textContent = 'Chưa có lượt thi thử nào được lưu.';
-      container.appendChild(empty);
+  function navigate(dest) {
+    setMenu(false);
+    if (view === 'quiz') {
+      ask('Rời khỏi phiên làm bài?', session.instant
+        ? 'Các câu đã trả lời đã được lưu vào thống kê. Rời đi sẽ kết thúc lượt luyện tập này.'
+        : 'Bài đang làm chưa được chấm. Rời đi sẽ bỏ các đáp án của lượt này.',
+      'Rời khỏi', () => { stopTimers(); session = null; showView(dest); }, 'Tiếp tục làm bài');
       return;
     }
-
-    list.forEach(function (entry) {
-      var row = document.createElement('div');
-      row.className = 'history-item';
-
-      var left = document.createElement('div');
-      left.className = 'history-item-left';
-
-      var title = document.createElement('div');
-      title.className = 'history-item-title';
-      title.textContent = entry.sourceLabel + ' • ' + entry.correct + '/' + entry.total + ' câu đúng';
-
-      var meta = document.createElement('div');
-      meta.className = 'history-item-meta';
-      meta.textContent = formatDateTime(entry.timestamp) + ' • Thời gian: ' + formatDurationHuman(entry.durationSec);
-
-      left.appendChild(title);
-      left.appendChild(meta);
-
-      var badge = document.createElement('span');
-      var scoreNum = Number(entry.score10) || 0;
-      badge.className = 'history-score-badge' + (scoreNum >= 8 ? '' : scoreNum >= 5 ? ' is-mid' : ' is-low');
-      badge.textContent = scoreNum.toFixed(2) + ' đ';
-
-      row.appendChild(left);
-      row.appendChild(badge);
-      container.appendChild(row);
-    });
+    session = null;
+    flash = null;
+    showView(dest);
   }
 
-  function openStatsModal() {
-    var st = state.stats;
-    var acc = st.totalAnswered > 0 ? Math.round((st.totalCorrect / st.totalAnswered) * 100) : 0;
-    var starredCount = allQuestions.filter(function (q) { return state.starredIds.has(q.id); }).length;
-    var wrongCount = allQuestions.filter(function (q) { return state.wrongIds.has(q.id); }).length;
-
-    var tiles = [
-      { label: 'Tổng lượt trả lời', val: st.totalAnswered },
-      { label: 'Trả lời đúng', val: st.totalCorrect },
-      { label: 'Tỷ lệ chính xác', val: acc + '%' },
-      { label: 'Chuỗi đúng hiện tại', val: st.currentStreak + ' 🔥' },
-      { label: 'Kỷ lục chuỗi đúng', val: st.bestStreak },
-      { label: 'Đánh dấu ⭐ / Sai ❌', val: starredCount + ' / ' + wrongCount }
-    ];
-
-    dom.statsModalGrid.textContent = '';
-    tiles.forEach(function (t) {
-      var div = document.createElement('div');
-      div.className = 'stat-tile';
-      var sp = document.createElement('span');
-      sp.textContent = t.label;
-      var strong = document.createElement('strong');
-      strong.textContent = String(t.val);
-      div.appendChild(sp);
-      div.appendChild(strong);
-      dom.statsModalGrid.appendChild(div);
-    });
-
-    renderHistoryItems(dom.statsModalHistory, state.examHistory.slice(0, 6));
-    dom.statsModal.classList.remove('is-hidden');
+  function renderChapter(ch) {
+    const { mastered, toReview } = chapterStats(ch);
+    const total = ch.questions.length;
+    return `<article class="card chapter">
+      <div class="between">${chapterTag(ch.id)}<strong class="small muted">${total} câu</strong></div>
+      <h3>${esc(ch.topic)}</h3>
+      <div class="between small muted"><span>Đã nắm vững: <strong>${mastered}/${total}</strong></span><b>${percent(mastered, total)}%</b></div>
+      ${progress(mastered, total, chapterColors[ch.id - 1])}
+      <p class="micro ${toReview ? 'wrong-text' : 'hint'}">${toReview ? `${toReview} câu cần ôn lại` : 'Chưa có câu sai'}</p>
+      <div class="actions">
+        ${button('chapter-seq', 'Tuần tự', { value: ch.id, kind: 'compact soft', glyph: 'list', title: `Luyện tuần tự ${ch.label}` })}
+        ${button('chapter-mix', 'Trộn câu', { value: ch.id, kind: 'compact primary', glyph: 'shuffle', title: `Luyện ngẫu nhiên ${ch.label}` })}
+      </div></article>`;
   }
 
-  function closeStatsModal() {
-    dom.statsModal.classList.add('is-hidden');
+  function renderHome() {
+    const total = questions.length;
+    const mastered = Object.values(state.byQuestion).filter(record => record.right > 0).length;
+    const { totalCorrect, totalWrong, totalAnswered } = state.stats;
+    const { examCount, examTime, balanced } = state.settings;
+    const examSize = Math.min(examCount, total);
+    const sizes = [...new Set(examSizes.map(n => Math.min(n, total)))];
+    const randomSizes = [...new Set([20, 40, 50, 100, total].filter(n => n <= total))];
+    return `<div class="stack">
+      <section class="stats-grid" aria-label="Tiến độ học tập">
+        <div class="card stat">
+          <div class="stat-title">Tiến độ ${total} câu ${icon('check', 'green')}</div>
+          <div class="stat-value"><strong>${mastered}</strong><small>/ ${total} (${percent(mastered, total)}%)</small></div>
+          ${progress(mastered, total)}
+        </div>
+        <div class="card stat">
+          <div class="stat-title">Tỷ lệ trả lời đúng ${icon('target', 'blue')}</div>
+          <div class="stat-value"><strong>${percent(totalCorrect, totalAnswered)}%</strong><small>${totalAnswered} lượt</small></div>
+          <p class="micro muted">${totalCorrect} đúng · ${totalWrong} sai</p>
+        </div>
+        <button type="button" data-nav="wrong" class="card stat stat-button wrong-text">
+          <span class="stat-title">Tổng hợp câu sai ${icon('warning', 'rose')}</span>
+          <span class="stat-value"><strong>${state.wrongIds.size}</strong><small>câu cần ôn</small></span>
+          <span class="micro stat-link">Bấm để ôn lại →</span>
+        </button>
+        <button type="button" data-nav="saved" class="card stat stat-button saved-text">
+          <span class="stat-title">Câu đã đánh dấu ${icon('bookmark', 'amber')}</span>
+          <span class="stat-value"><strong>${state.starredIds.size}</strong><small>câu đã lưu</small></span>
+          <span class="micro stat-link">Xem danh sách →</span>
+        </button>
+      </section>
+      <section class="modes" aria-label="Thi thử và luyện tập">
+        <article class="mode-card exam-card">
+          <div>
+            <span class="tag">${icon('timer')} Thi thử cuối kỳ</span>
+            <h2>Phòng Thi Thử <select class="duration" data-select="duration" aria-label="Thời gian thi thử">
+              ${examTimes.map(t => `<option value="${t}" ${examTime === t ? 'selected' : ''}>${t ? `${t} Phút` : 'Không giới hạn'}</option>`).join('')}</select></h2>
+            <p>${examTime ? 'Đồng hồ đếm ngược và tự nộp khi hết giờ. ' : ''}Đề thi đảo câu và đáp án A/B/C/D, cho phép cắm cờ câu phân vân, chấm điểm thang 10 và lưu câu sai.</p>
+            <div class="choices"><span>Số câu:</span>${sizes.map(n => choice('exam-count', n, `${n} câu`, n === examSize)).join('')}
+              <span>Phân bổ:</span><button type="button" class="choice" data-action="balance" aria-label="Phân bổ câu hỏi theo chương" aria-pressed="${balanced}">${balanced ? `Đều ${chapters.size} chương` : 'Ngẫu nhiên tự do'}</button>
+            </div>
+          </div>
+          <div class="actions">${button('exam', `Bắt đầu thi thử (${examSize} câu${examTime ? ` · ${examTime}′` : ''})`, { kind: 'start-exam', glyph: 'play' })}</div>
+        </article>
+        <article class="card mode-card random-card">
+          <div>
+            <span class="tag">${icon('shuffle')} Luyện tập tổng hợp</span>
+            <h2>Random Toàn Bộ ${total} Câu</h2>
+            <p>Trộn ngẫu nhiên câu hỏi từ cả ${chapters.size} chương để ôn lại toàn môn.</p>
+            <div class="choices">${randomSizes.map(n => choice('random-count', n, n === total ? `Tất cả ${n} câu` : `${n} câu`, n === randomCount)).join('')}</div>
+          </div>
+          <div class="actions">${button('random', `Luyện ${randomCount} câu ngay`, { kind: 'indigo', glyph: 'bolt' })}
+            ${state.wrongIds.size ? button('quick-wrong', `Ôn ${state.wrongIds.size} câu sai`, { kind: 'soft wrong-text' }) : ''}</div>
+        </article>
+      </section>
+      <section class="card between settings" aria-label="Cài đặt luyện tập">
+        <div class="checks">
+          ${checkbox('shuffleOptions', 'Đảo đáp án A/B/C/D', '(đề gốc chủ yếu là A)')}
+          ${checkbox('instantFeedback', 'Hiện đáp án ngay khi luyện')}
+          ${checkbox('autoAdvance', 'Tự chuyển câu khi đúng')}
+        </div>
+        <div class="actions">
+          ${button('export', 'Sao lưu', { kind: 'compact', glyph: 'download' })}
+          ${button('import', 'Khôi phục', { kind: 'compact', glyph: 'upload' })}
+          <button type="button" class="text-btn" data-action="reset">Đặt lại</button>
+        </div>
+      </section>
+      <section aria-labelledby="chapters-title">
+        <div class="between chapter-heading"><div><h2 id="chapters-title">Luyện Tập Theo Từng Chương</h2>
+          <p class="small muted">Chọn học theo thứ tự của bộ đề hoặc trộn ngẫu nhiên trong mỗi chương.</p></div>
+          <button type="button" class="text-btn" data-nav="bank">Tra cứu toàn bộ ${total} câu ${icon('arrow')}</button></div>
+        <div class="chapters">${[...chapters.values()].map(renderChapter).join('')}</div>
+      </section></div>`;
   }
 
-  function isAnyModalOpen() {
-    return !dom.statsModal.classList.contains('is-hidden') ||
-      !dom.confirmModal.classList.contains('is-hidden');
+  function stopTimers() {
+    clearInterval(timer);
+    clearTimeout(advanceTimer);
+    timer = advanceTimer = null;
   }
 
-  /* ========================================================================
-     7. Star / Wrong Persistence Actions
-     ======================================================================== */
-
-  function toggleStar(questionId) {
-    var starred;
-    if (state.starredIds.has(questionId)) {
-      state.starredIds.delete(questionId);
-      starred = false;
-    } else {
-      state.starredIds.add(questionId);
-      starred = true;
-    }
-    saveState();
-    renderFilterBar();
-    return starred;
-  }
-
-  function removeWrongId(questionId, silent) {
-    if (!state.wrongIds.has(questionId)) return false;
-    state.wrongIds.delete(questionId);
-    saveState();
-    renderFilterBar();
-    if (!silent) {
-      showToast('Đã gỡ khỏi danh sách câu sai');
-    }
-    return true;
-  }
-
-  function toggleWrongId(questionId) {
-    var nowWrong;
-    if (state.wrongIds.has(questionId)) {
-      state.wrongIds.delete(questionId);
-      nowWrong = false;
-    } else {
-      state.wrongIds.add(questionId);
-      nowWrong = true;
-    }
-    saveState();
-    renderFilterBar();
-    return nowWrong;
-  }
-
-  function recordAnswerStats(questionId, isCorrect, allowAutoRemoveWrong) {
-    state.stats.totalAnswered += 1;
-    var autoRemoved = false;
-
-    if (isCorrect) {
-      state.stats.totalCorrect += 1;
-      state.stats.currentStreak += 1;
-      if (state.stats.currentStreak > state.stats.bestStreak) {
-        state.stats.bestStreak = state.stats.currentStreak;
-      }
-      if (allowAutoRemoveWrong && state.wrongIds.has(questionId)) {
-        state.wrongIds.delete(questionId);
-        autoRemoved = true;
-      }
-    } else {
-      state.stats.totalWrong += 1;
-      state.stats.currentStreak = 0;
-      state.wrongIds.add(questionId);
-    }
-
-    saveState();
-    updateHeaderStats();
-    renderFilterBar();
-    return autoRemoved;
-  }
-
-  /* ========================================================================
-     8. Mode & Filter Switching
-     ======================================================================== */
-
-  function switchMode(newMode, skipGuard) {
-    if (newMode === state.settings.activeMode && !skipGuard) return;
-
-    if (!skipGuard && state.settings.activeMode === 'exam' && exam.phase === 'active') {
-      openConfirmModal({
-        title: 'Thoát bài thi đang làm?',
-        message: 'Bài thi thử hiện tại đang tính giờ và chưa nộp. Nếu rời đi, tiến độ bài thi này sẽ không được lưu.',
-        okLabel: 'Thoát & chuyển chế độ',
-        danger: true,
-        onConfirm: function () {
-          stopExamTimer();
-          exam.phase = 'setup';
-          closeExamDrawer();
-          switchMode(newMode, true);
-        }
-      });
-      return;
-    }
-
-    clearAutoAdvanceTimer();
-    state.settings.activeMode = newMode;
-    saveState();
-
-    dom.modeTabs.forEach(function (tab) {
-      var active = tab.getAttribute('data-mode') === newMode;
-      tab.classList.toggle('is-active', active);
-      tab.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-
-    dom.viewPractice.classList.toggle('is-hidden', newMode !== 'practice');
-    dom.viewExam.classList.toggle('is-hidden', newMode !== 'exam');
-    dom.viewBank.classList.toggle('is-hidden', newMode !== 'bank');
-
-    // Hide global filter ribbon only during an active timed exam
-    var hideRibbon = newMode === 'exam' && exam.phase === 'active';
-    dom.controlRibbon.classList.toggle('is-hidden', hideRibbon);
-
-    if (newMode === 'practice') {
-      renderPracticeView();
-    } else if (newMode === 'exam') {
-      renderExamView();
-    } else if (newMode === 'bank') {
-      renderBankView();
-    }
-  }
-
-  function applyFilter(filterKey) {
-    clearAutoAdvanceTimer();
-    state.settings.activeFilter = filterKey;
-    saveState();
-    renderFilterBar();
-
-    // Rebuild decks for Practice & Flashcard, reset Bank list limit, refresh Exam setup
-    initPracticeDeck(false);
-    initFlashcardDeck(false);
-    bank.visibleLimit = BANK_PAGE_SIZE;
-
-    if (state.settings.activeMode === 'practice') {
-      renderPracticeView();
-    } else if (state.settings.activeMode === 'exam') {
-      renderExamSetup();
-    } else if (state.settings.activeMode === 'bank') {
-      renderBankView();
-    }
-  }
-
-  /* ========================================================================
-     9. PRACTICE MODE (Non-repeating Random Queue)
-     ======================================================================== */
-
-  function clearAutoAdvanceTimer() {
-    if (practice.autoAdvanceTimer) {
-      clearTimeout(practice.autoAdvanceTimer);
-      practice.autoAdvanceTimer = null;
-    }
-    dom.autoAdvanceBar.classList.add('is-hidden');
-    dom.autoAdvanceFill.classList.remove('is-running');
-  }
-
-  function initPracticeDeck(notifyReshuffle, customQuestions) {
-    clearAutoAdvanceTimer();
-    var isCustom = Array.isArray(customQuestions);
-    var pool = isCustom ? customQuestions.slice() : getFilteredQuestions();
-    var ordered = state.settings.randomOrder ? fisherYatesShuffle(pool) : pool;
-    practice.deck = isCustom ? ordered : ordered.slice(0, PRACTICE_ROUND_SIZE);
-    practice.index = 0;
-    practice.completed = false;
-    practice.records = new Map();
-    practice.roundCorrect = 0;
-    practice.roundWrong = 0;
-    practice.roundWrongIds = new Set();
-
-    if (notifyReshuffle && practice.deck.length > 0) {
-      var ptsPerQ = (MAX_SCORE / practice.deck.length).toFixed(2);
-      showToast(state.settings.randomOrder
-        ? 'Đã rút ' + practice.deck.length + ' câu ngẫu nhiên mới (10 điểm • ' + ptsPerQ + ' đ/câu)'
-        : 'Đã bắt đầu lượt ' + practice.deck.length + ' câu (10 điểm • ' + ptsPerQ + ' đ/câu)');
-    }
-  }
-
-  function ensurePracticeRecord(deckIdx) {
-    var existing = practice.records.get(deckIdx);
-    if (existing) return existing;
-    var q = practice.deck[deckIdx];
-    var rec = {
-      displayOptions: buildDisplayOptions(q, state.settings.shuffleOptions),
-      chosenDisplayKey: null,
-      isCorrect: null,
-      autoRemovedWrong: false
+  function startSession(title, list, { exam = false, instant = state.settings.instantFeedback, minutes = 0 } = {}) {
+    if (!list.length) { showToast('Chưa có câu hỏi để luyện.'); return; }
+    stopTimers();
+    closeDialog();
+    session = {
+      title, exam, instant: !exam && instant, minutes, started: Date.now(), index: 0, submitted: false,
+      navFilter: 'all', gridOpen: false,
+      items: list.map(q => ({ q, display: buildDisplayOptions(q, exam || state.settings.shuffleOptions), chosen: null, flagged: false }))
     };
-    practice.records.set(deckIdx, rec);
-    return rec;
+    showView('quiz');
+    timer = setInterval(tick, 500);
   }
 
-  function renderPracticeView() {
-    if (practice.deck.length === 0) {
-      dom.practiceActiveStage.classList.add('is-hidden');
-      dom.practiceCompleteState.classList.add('is-hidden');
-      dom.practiceEmptyState.classList.remove('is-hidden');
-
-      if (state.settings.activeFilter === 'starred') {
-        dom.practiceEmptyTitle.textContent = 'Chưa có câu hỏi nào được đánh dấu sao';
-        dom.practiceEmptyDesc.textContent = 'Nhấn biểu tượng ngôi sao (hoặc phím S) ở bất kỳ câu hỏi nào để lưu lại ôn tập sau.';
-      } else if (state.settings.activeFilter === 'wrong') {
-        dom.practiceEmptyTitle.textContent = 'Tuyệt vời! Chưa có câu nào trong danh sách sai';
-        dom.practiceEmptyDesc.textContent = 'Các câu bạn trả lời nhầm sẽ tự động được gom vào đây để ôn lại trọng tâm.';
-      } else {
-        dom.practiceEmptyTitle.textContent = 'Không tìm thấy câu hỏi trong mục này';
-        dom.practiceEmptyDesc.textContent = 'Hãy chọn bộ lọc khác hoặc quay về toàn bộ ngân hàng câu hỏi.';
-      }
-      return;
-    }
-
-    dom.practiceEmptyState.classList.add('is-hidden');
-
-    if (practice.completed) {
-      dom.practiceActiveStage.classList.add('is-hidden');
-      dom.practiceCompleteState.classList.remove('is-hidden');
-
-      var total = practice.deck.length;
-      var score10 = total > 0 ? (practice.roundCorrect / total) * MAX_SCORE : 0;
-      var ptsPerQ = total > 0 ? MAX_SCORE / total : 0;
-      var rate = total > 0 ? (practice.roundCorrect / total) * 100 : 0;
-      var unanswered = Math.max(0, total - (practice.roundCorrect + practice.roundWrong));
-
-      var gradeLabel = 'Cần ôn tập thêm';
-      dom.completeGradeBadge.classList.remove('is-good', 'is-mid');
-      if (score10 >= 9) {
-        gradeLabel = 'Xuất sắc';
-        dom.completeGradeBadge.classList.add('is-good');
-      } else if (score10 >= 8) {
-        gradeLabel = 'Giỏi';
-        dom.completeGradeBadge.classList.add('is-good');
-      } else if (score10 >= 6.5) {
-        gradeLabel = 'Khá';
-        dom.completeGradeBadge.classList.add('is-mid');
-      } else if (score10 >= 5) {
-        gradeLabel = 'Trung bình';
-        dom.completeGradeBadge.classList.add('is-mid');
-      }
-
-      dom.completeGradeBadge.textContent = gradeLabel + ' • ' + ptsPerQ.toFixed(2) + ' đ/câu';
-      dom.completeScoreVal.textContent = score10.toFixed(2);
-      dom.practiceCompleteSub.textContent = 'Bạn làm đúng ' + practice.roundCorrect + '/' + total + ' câu' +
-        (unanswered > 0 ? ' (chưa làm ' + unanswered + ' câu)' : '') +
-        ' trong mục "' + getFilterLabel(state.settings.activeFilter) + '" — mỗi câu đúng tính ' + ptsPerQ.toFixed(2) + ' điểm.';
-      dom.completeScore.textContent = score10.toFixed(2) + ' / 10';
-      dom.completeCorrect.textContent = practice.roundCorrect + ' / ' + total;
-      dom.completeWrong.textContent = String(practice.roundWrong);
-      dom.completeRate.textContent = rate.toFixed(1) + '%';
-
-      var nextRoundSize = Math.min(PRACTICE_ROUND_SIZE, getFilteredQuestions().length || PRACTICE_ROUND_SIZE);
-      dom.practiceRestartLabel.textContent = 'Làm lượt ' + nextRoundSize + ' câu mới';
-
-      if (practice.roundWrongIds.size > 0) {
-        dom.btnPracticeReviewRoundWrong.classList.remove('is-hidden');
-        dom.btnPracticeReviewRoundWrong.textContent = 'Ôn lại ' + practice.roundWrongIds.size + ' câu sai trong lượt này';
-      } else {
-        dom.btnPracticeReviewRoundWrong.classList.add('is-hidden');
-      }
-      return;
-    }
-
-    dom.practiceCompleteState.classList.add('is-hidden');
-    dom.practiceActiveStage.classList.remove('is-hidden');
-
-    var q = practice.deck[practice.index];
-    var rec = ensurePracticeRecord(practice.index);
-    var totalCount = practice.deck.length;
-    var answered = rec.chosenDisplayKey !== null;
-    var currentScore10 = totalCount > 0 ? (practice.roundCorrect / totalCount) * MAX_SCORE : 0;
-    var currentPtsPerQ = totalCount > 0 ? MAX_SCORE / totalCount : 0;
-
-    dom.practiceCounter.textContent = 'Câu ' + (practice.index + 1) + ' / ' + totalCount;
-    dom.practiceRoundCorrect.textContent = '✓ ' + practice.roundCorrect;
-    dom.practiceRoundWrong.textContent = '✗ ' + practice.roundWrong;
-    dom.practiceRoundScore.textContent = 'Điểm: ' + currentScore10.toFixed(2) + ' / 10';
-    dom.practiceRoundScore.title = 'Thang 10 điểm (' + currentPtsPerQ.toFixed(2) + ' điểm / câu đúng) • Đúng ' + practice.roundCorrect + '/' + totalCount + ' câu';
-    dom.practiceProgressFill.style.width = (((practice.index + 1) / totalCount) * 100).toFixed(2) + '%';
-
-    buildMetaChips(dom.practiceMetaChips, q, { label: 'Câu ' + (practice.index + 1) + ' / ' + totalCount });
-
-    // Star & Remove-from-wrong buttons
-    var isStarred = state.starredIds.has(q.id);
-    dom.btnPracticeStar.classList.toggle('is-starred', isStarred);
-    dom.btnPracticeStar.setAttribute('aria-pressed', isStarred ? 'true' : 'false');
-    dom.btnPracticeRemoveWrong.classList.toggle('is-hidden', !state.wrongIds.has(q.id));
-
-    // Verbatim Question text
-    dom.practiceQuestionText.textContent = q.question;
-
-    // Render Options
-    dom.practiceOptionsList.textContent = '';
-    var dOpts = rec.displayOptions;
-
-    dOpts.items.forEach(function (item) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'option-btn';
-      btn.setAttribute('data-display-key', item.displayKey);
-
-      if (answered) {
-        btn.disabled = true;
-        var isThisCorrect = item.displayKey === dOpts.correctDisplayKey;
-        var isThisChosen = item.displayKey === rec.chosenDisplayKey;
-        if (isThisCorrect) {
-          btn.classList.add('is-correct');
-        } else if (isThisChosen) {
-          btn.classList.add('is-wrong');
-        } else {
-          btn.classList.add('is-dimmed');
-        }
-      }
-
-      var letter = document.createElement('span');
-      letter.className = 'option-letter';
-      letter.textContent = item.displayKey;
-
-      var content = document.createElement('span');
-      content.className = 'option-content';
-
-      var optText = document.createElement('span');
-      optText.className = 'option-text';
-      // 100% VERBATIM option text
-      optText.textContent = item.text;
-      content.appendChild(optText);
-
-      btn.appendChild(letter);
-      btn.appendChild(content);
-
-      if (answered) {
-        if (item.displayKey === dOpts.correctDisplayKey) {
-          btn.appendChild(createCheckIcon());
-        } else if (item.displayKey === rec.chosenDisplayKey) {
-          btn.appendChild(createCrossIcon());
-        }
-      }
-
-      btn.addEventListener('click', function () {
-        handlePracticeSelect(item.displayKey);
-      });
-
-      dom.practiceOptionsList.appendChild(btn);
-    });
-
-    // Feedback panel
-    if (answered) {
-      dom.practiceFeedback.classList.remove('is-hidden', 'is-correct', 'is-wrong');
-      dom.practiceFeedback.classList.add(rec.isCorrect ? 'is-correct' : 'is-wrong');
-
-      if (rec.isCorrect) {
-        dom.practiceFeedbackStatus.textContent = '✓ Chính xác! (+' + currentPtsPerQ.toFixed(2) + ' điểm) — Đáp án đúng là ' + dOpts.correctDisplayKey + '.';
-      } else {
-        dom.practiceFeedbackStatus.textContent = '✗ Chưa chính xác — Bạn chọn ' + rec.chosenDisplayKey + ', đáp án đúng là ' + dOpts.correctDisplayKey + '.';
-      }
-
-      dom.practiceRemovedWrongNote.classList.toggle('is-hidden', !rec.autoRemovedWrong);
-    } else {
-      dom.practiceFeedback.classList.add('is-hidden');
-      dom.autoAdvanceBar.classList.add('is-hidden');
-    }
-
-    // Footer buttons
-    dom.btnPracticePrev.disabled = practice.index === 0;
-    var remaining = totalCount - (practice.index + 1);
-    dom.practiceRemainingHint.textContent = remaining > 0
-      ? 'Còn ' + remaining + ' câu trong lượt (' + currentPtsPerQ.toFixed(2) + ' đ/câu)'
-      : 'Câu cuối của lượt (' + currentPtsPerQ.toFixed(2) + ' đ/câu)';
-    dom.practiceNextLabel.textContent = remaining > 0 ? 'Câu tiếp theo' : 'Hoàn thành & Chấm điểm';
-  }
-
-  function handlePracticeSelect(displayKey) {
-    if (practice.completed || practice.deck.length === 0) return;
-    var rec = ensurePracticeRecord(practice.index);
-    if (rec.chosenDisplayKey !== null) return;
-
-    var q = practice.deck[practice.index];
-    var isCorrect = displayKey === rec.displayOptions.correctDisplayKey;
-
-    rec.chosenDisplayKey = displayKey;
-    rec.isCorrect = isCorrect;
-
-    if (isCorrect) {
-      practice.roundCorrect += 1;
-    } else {
-      practice.roundWrong += 1;
-      practice.roundWrongIds.add(q.id);
-    }
-
-    var allowAutoRemove = state.settings.activeFilter === 'wrong';
-    rec.autoRemovedWrong = recordAnswerStats(q.id, isCorrect, allowAutoRemove);
-
-    renderPracticeView();
-
-    if (rec.autoRemovedWrong) {
-      showToast('Đã gỡ khỏi danh sách câu sai ✓');
-    }
-
-    if (isCorrect && state.settings.autoAdvance) {
-      clearAutoAdvanceTimer();
-      dom.autoAdvanceBar.classList.remove('is-hidden');
-      // Force reflow so animation restarts cleanly
-      void dom.autoAdvanceFill.offsetWidth;
-      dom.autoAdvanceFill.classList.add('is-running');
-      practice.autoAdvanceTimer = setTimeout(function () {
-        practice.autoAdvanceTimer = null;
-        goPracticeNext();
-      }, AUTO_ADVANCE_DELAY_MS);
-    }
-  }
-
-  function goPracticePrev() {
-    clearAutoAdvanceTimer();
-    if (practice.completed) {
-      practice.completed = false;
-      practice.index = Math.max(0, practice.deck.length - 1);
-      renderPracticeView();
-      return;
-    }
-    if (practice.index > 0) {
-      practice.index -= 1;
-      renderPracticeView();
-    }
-  }
-
-  function goPracticeNext() {
-    clearAutoAdvanceTimer();
-    if (practice.completed || practice.deck.length === 0) return;
-    if (practice.index < practice.deck.length - 1) {
-      practice.index += 1;
-      renderPracticeView();
-    } else {
-      practice.completed = true;
-      renderPracticeView();
-    }
-  }
-
-  /* ========================================================================
-     10. EXAM MODE (Setup -> Timed Exam -> Score & Breakdown Review)
-     ======================================================================== */
-
-  function renderExamView() {
-    dom.examSetupView.classList.toggle('is-hidden', exam.phase !== 'setup');
-    dom.examActiveView.classList.toggle('is-hidden', exam.phase !== 'active');
-    dom.examResultView.classList.toggle('is-hidden', exam.phase !== 'result');
-
-    var hideRibbon = state.settings.activeMode === 'exam' && exam.phase === 'active';
-    dom.controlRibbon.classList.toggle('is-hidden', hideRibbon);
-
-    if (exam.phase === 'setup') {
-      renderExamSetup();
-    } else if (exam.phase === 'active') {
-      renderExamActive();
-    } else if (exam.phase === 'result') {
-      renderExamResult();
-    }
-  }
-
-  function getResolvedExamCount(poolLength) {
-    return Math.min(PRACTICE_ROUND_SIZE, poolLength);
-  }
-
-  function renderExamSetup() {
-    var pool = getFilteredQuestions();
-    var filterLabel = getFilterLabel(state.settings.activeFilter);
-    dom.examSourcePill.textContent = 'Nguồn: ' + filterLabel + ' (' + pool.length + ' câu)';
-
-    var timeBtns = Array.prototype.slice.call(dom.examTimeChoices.querySelectorAll('.choice-pill'));
-    timeBtns.forEach(function (btn) {
-      var t = Number(btn.getAttribute('data-exam-time'));
-      btn.classList.toggle('is-selected', state.settings.examTime === t);
-    });
-
-    if (pool.length === 0) {
-      dom.examSetupNotice.textContent = 'Mục "' + filterLabel + '" hiện có 0 câu hỏi. Vui lòng chọn nguồn khác phía trên.';
-      dom.examSetupNotice.classList.remove('is-hidden');
-      dom.btnStartExam.disabled = true;
-      dom.examSetupSummary.textContent = 'Chưa đủ câu hỏi để tạo đề.';
-    } else {
-      dom.examSetupNotice.classList.add('is-hidden');
-      dom.btnStartExam.disabled = false;
-      var targetCount = getResolvedExamCount(pool.length);
-      var examPtsPerQ = targetCount > 0 ? (MAX_SCORE / targetCount).toFixed(2) : '0.00';
-      var timeText = state.settings.examTime > 0 ? (state.settings.examTime + ' phút') : 'Không giới hạn thời gian';
-      dom.examSetupSummary.textContent = 'Đề thi gồm ' + targetCount + ' câu ngẫu nhiên (10 điểm • ' + examPtsPerQ + ' đ/câu) • ' + timeText + '.';
-    }
-
-    dom.examHistoryCount.textContent = state.examHistory.length + ' lượt';
-    renderHistoryItems(dom.examHistoryList, state.examHistory.slice(0, 8));
+  function examPool() {
+    const size = Math.min(state.settings.examCount, questions.length);
+    if (!state.settings.balanced) return fisherYatesShuffle(questions).slice(0, size);
+    // Allocate the remaining seats by largest remainder so even a full-bank exam has the requested size.
+    const quotas = [...chapters.values()].map(ch => {
+      const exact = ch.questions.length * size / questions.length;
+      return { ch, take: Math.floor(exact), remainder: exact % 1 };
+    }).sort((a, b) => b.remainder - a.remainder);
+    const left = size - quotas.reduce((sum, quota) => sum + quota.take, 0);
+    const selected = quotas.flatMap(({ ch, take }, i) => fisherYatesShuffle(ch.questions).slice(0, take + (i < left ? 1 : 0)));
+    return fisherYatesShuffle(selected);
   }
 
   function startExam() {
-    var pool = getFilteredQuestions();
-    if (pool.length === 0) return;
-
-    var count = getResolvedExamCount(pool.length);
-    var picked = fisherYatesShuffle(pool).slice(0, count);
-
-    exam.phase = 'active';
-    exam.sourceLabel = getFilterLabel(state.settings.activeFilter);
-    exam.questions = picked.map(function (q) {
-      return {
-        question: q,
-        displayOptions: buildDisplayOptions(q, state.settings.shuffleOptions)
-      };
-    });
-    exam.answers = new Map();
-    exam.flags = new Set();
-    exam.currentIdx = 0;
-    exam.timeLimitSec = Math.max(0, Number(state.settings.examTime) || 0) * 60;
-    exam.remainingSec = exam.timeLimitSec;
-    exam.elapsedSec = 0;
-    exam.startedAt = Date.now();
-    exam.result = null;
-    exam.reviewFilter = 'all';
-
-    startExamTimer();
-    renderExamView();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const list = examPool();
+    const minutes = state.settings.examTime;
+    startSession(`Thi thử cuối kỳ (${list.length} câu${minutes ? ` · ${minutes} phút` : ''})`, list, { exam: true, minutes });
   }
 
-  function stopExamTimer() {
-    if (exam.timerId) {
-      clearInterval(exam.timerId);
-      exam.timerId = null;
+  function startChapter(id, mix) {
+    const ch = chapters.get(id);
+    startSession(`${ch.label} (${mix ? 'Trộn ngẫu nhiên' : 'Tuần tự'})`, mix ? fisherYatesShuffle(ch.questions) : ch.questions);
+  }
+
+  function elapsed() { return Math.max(0, Math.floor((Date.now() - session.started) / 1000)); }
+
+  function timerSeconds() { return session.minutes ? Math.max(0, session.minutes * 60 - elapsed()) : elapsed(); }
+
+  function tick() {
+    if (view !== 'quiz' || session.submitted) return;
+    const sec = timerSeconds();
+    if (session.minutes && !sec) { finishSession(); showToast('Hết giờ. Bài thi đã được chấm điểm.'); return; }
+    $('timer-value').textContent = formatDuration(sec);
+    $('timer-value').parentElement.classList.toggle('urgent', Boolean(session.minutes && sec <= 300));
+  }
+
+  function goQuestion(index) {
+    if (index < 0 || index >= session.items.length) return;
+    clearTimeout(advanceTimer);
+    session.index = index;
+    session.gridOpen = false;
+    render();
+    const grid = document.querySelector('.nav-grid');
+    const cell = grid?.querySelector('[aria-current="step"]');
+    if (cell && grid.clientHeight) {
+      const box = grid.getBoundingClientRect();
+      const current = cell.getBoundingClientRect();
+      if (current.top < box.top) grid.scrollTop += current.top - box.top - 4;
+      else if (current.bottom > box.bottom) grid.scrollTop += current.bottom - box.bottom + 4;
     }
   }
 
-  function updateExamTimerUI() {
-    dom.examTimerBadge.classList.remove('is-warning', 'is-danger');
-    if (exam.timeLimitSec > 0) {
-      dom.examTimerDisplay.textContent = formatDuration(exam.remainingSec);
-      if (exam.remainingSec <= 60) {
-        dom.examTimerBadge.classList.add('is-danger');
-      } else if (exam.remainingSec <= 300) {
-        dom.examTimerBadge.classList.add('is-warning');
+  function chooseAnswer(key) {
+    if (session.minutes && timerSeconds() === 0) { tick(); return; }
+    const index = session.index;
+    const item = session.items[index];
+    if ((session.instant && item.chosen !== null) || !item.display.items.some(opt => opt.displayKey === key)) return;
+    item.chosen = key;
+    if (session.instant) {
+      recordAnswer(item);
+      saveState();
+      if (state.settings.autoAdvance && key === item.display.correctDisplayKey && index + 1 < session.items.length) {
+        advanceTimer = setTimeout(() => goQuestion(index + 1), 650);
       }
-    } else {
-      dom.examTimerDisplay.textContent = formatDuration(exam.elapsedSec);
     }
+    render();
   }
 
-  function startExamTimer() {
-    stopExamTimer();
-    updateExamTimerUI();
-    exam.timerId = setInterval(function () {
-      exam.elapsedSec += 1;
-      if (exam.timeLimitSec > 0) {
-        exam.remainingSec = Math.max(0, exam.timeLimitSec - exam.elapsedSec);
-        updateExamTimerUI();
-        if (exam.remainingSec <= 0) {
-          stopExamTimer();
-          showToast('Hết giờ làm bài! Hệ thống tự động nộp bài.');
-          submitExam();
-        }
-      } else {
-        updateExamTimerUI();
-      }
-    }, 1000);
+  function statusOf(item) {
+    if (item.chosen === null) return 'blank';
+    return item.chosen === item.display.correctDisplayKey ? 'right' : 'mistake';
   }
 
-  function openExamDrawer() {
-    dom.examNavPanel.classList.add('is-open');
-    dom.examNavBackdrop.classList.remove('is-hidden');
-  }
-
-  function closeExamDrawer() {
-    dom.examNavPanel.classList.remove('is-open');
-    dom.examNavBackdrop.classList.add('is-hidden');
-  }
-
-  function renderExamActive() {
-    var total = exam.questions.length;
-    if (total === 0) return;
-
-    var entry = exam.questions[exam.currentIdx];
-    var q = entry.question;
-    var dOpts = entry.displayOptions;
-    var chosen = exam.answers.get(exam.currentIdx) || null;
-    var isFlagged = exam.flags.has(exam.currentIdx);
-    var isStarred = state.starredIds.has(q.id);
-
-    dom.examActiveSource.textContent = exam.sourceLabel;
-    dom.examAnsweredCounter.textContent = 'Đã làm: ' + exam.answers.size + ' / ' + total;
-    dom.examProgressText.textContent = 'Câu ' + (exam.currentIdx + 1) + ' / ' + total;
-    updateExamTimerUI();
-
-    // Header chips (compact, no chapter/code clutter)
-    dom.examMetaChips.textContent = '';
-    var numChip = document.createElement('span');
-    numChip.className = 'meta-chip meta-chip--chapter';
-    numChip.textContent = 'Câu ' + (exam.currentIdx + 1) + ' / ' + total;
-    dom.examMetaChips.appendChild(numChip);
-
-    dom.btnExamFlag.classList.toggle('is-flagged', isFlagged);
-    dom.btnExamFlag.setAttribute('aria-pressed', isFlagged ? 'true' : 'false');
-    dom.btnExamStar.classList.toggle('is-starred', isStarred);
-    dom.btnExamStar.setAttribute('aria-pressed', isStarred ? 'true' : 'false');
-
-    // Verbatim question
-    dom.examQuestionText.textContent = q.question;
-
-    // Options
-    dom.examOptionsList.textContent = '';
-    dOpts.items.forEach(function (item) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'option-btn' + (chosen === item.displayKey ? ' is-selected' : '');
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', chosen === item.displayKey ? 'true' : 'false');
-
-      var letter = document.createElement('span');
-      letter.className = 'option-letter';
-      letter.textContent = item.displayKey;
-
-      var content = document.createElement('span');
-      content.className = 'option-content';
-
-      var optText = document.createElement('span');
-      optText.className = 'option-text';
-      optText.textContent = item.text; // 100% verbatim
-      content.appendChild(optText);
-
-      btn.appendChild(letter);
-      btn.appendChild(content);
-
-      btn.addEventListener('click', function () {
-        exam.answers.set(exam.currentIdx, item.displayKey);
-        renderExamActive();
-      });
-
-      dom.examOptionsList.appendChild(btn);
-    });
-
-    // Prev / Next
-    dom.btnExamPrev.disabled = exam.currentIdx === 0;
-    dom.examNextLabel.textContent = exam.currentIdx < total - 1 ? 'Câu tiếp theo' : 'Nộp bài';
-
-    renderExamNavigator();
-  }
-
-  function renderExamNavigator() {
-    var total = exam.questions.length;
-    var answeredCount = exam.answers.size;
-    var unansweredCount = total - answeredCount;
-    var flaggedCount = exam.flags.size;
-
-    dom.examNavStats.textContent = 'Đã làm: ' + answeredCount + ' • Trống: ' + unansweredCount + ' • Cờ: ' + flaggedCount;
-
-    dom.examNavGrid.textContent = '';
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < total; i++) {
-      (function (idx) {
-        var cell = document.createElement('button');
-        cell.type = 'button';
-        cell.className = 'nav-cell';
-        if (idx === exam.currentIdx) cell.classList.add('is-current');
-        else if (exam.answers.has(idx)) cell.classList.add('is-answered');
-        if (exam.flags.has(idx)) cell.classList.add('is-flagged');
-
-        cell.textContent = String(idx + 1);
-        cell.setAttribute('aria-label', 'Tới câu ' + (idx + 1));
-        cell.addEventListener('click', function () {
-          exam.currentIdx = idx;
-          renderExamActive();
-          closeExamDrawer();
-        });
-        frag.appendChild(cell);
-      })(i);
+  function sessionCounts() {
+    const counts = { right: 0, mistake: 0, blank: 0, flagged: 0 };
+    for (const item of session.items) {
+      counts[statusOf(item)]++;
+      if (item.flagged) counts.flagged++;
     }
-    dom.examNavGrid.appendChild(frag);
+    return counts;
   }
 
-  function promptSubmitExam() {
-    var total = exam.questions.length;
-    var answeredCount = exam.answers.size;
-    var unansweredCount = total - answeredCount;
-    var flaggedCount = exam.flags.size;
-
-    var msg = unansweredCount > 0
-      ? 'Bạn vẫn còn ' + unansweredCount + ' câu chưa chọn đáp án. Bạn có chắc chắn muốn nộp bài ngay bây giờ?'
-      : 'Bạn đã trả lời đầy đủ tất cả câu hỏi. Xác nhận nộp bài để xem điểm và phân tích kết quả?';
-
-    openConfirmModal({
-      title: 'Xác nhận nộp bài thi',
-      message: msg,
-      okLabel: 'Nộp bài ngay',
-      danger: false,
-      extraItems: [
-        { label: 'Đã làm', value: answeredCount + '/' + total },
-        { label: 'Chưa làm', value: unansweredCount },
-        { label: 'Gắn cờ', value: flaggedCount }
-      ],
-      onConfirm: function () {
-        submitExam();
-      }
-    });
+  function confirmSubmit() {
+    const blank = sessionCounts().blank;
+    ask('Nộp bài và chấm điểm?', blank ? `Bạn còn ${blank} câu chưa trả lời. Bạn muốn nộp bài ngay bây giờ?` : 'Bạn đã trả lời tất cả câu hỏi. Nộp bài để xem kết quả chi tiết.',
+      'Nộp bài ngay', finishSession, 'Kiểm tra lại');
   }
 
-  function submitExam() {
-    stopExamTimer();
-    closeExamDrawer();
-    closeConfirmModal();
-
-    var total = exam.questions.length;
-    var correct = 0;
-    var wrong = 0;
-    var unanswered = 0;
-    var chapterMap = new Map();
-    var reviewItems = [];
-    var newWrongCount = 0;
-
-    exam.questions.forEach(function (entry, idx) {
-      var q = entry.question;
-      var dOpts = entry.displayOptions;
-      var chosen = exam.answers.get(idx) || null;
-      var isFlagged = exam.flags.has(idx);
-      var status = 'unanswered';
-      var isCorrect = false;
-
-      if (chosen === null) {
-        unanswered += 1;
-        status = 'unanswered';
-      } else if (chosen === dOpts.correctDisplayKey) {
-        correct += 1;
-        isCorrect = true;
-        status = 'correct';
-        state.stats.totalAnswered += 1;
-        state.stats.totalCorrect += 1;
-        state.stats.currentStreak += 1;
-        if (state.stats.currentStreak > state.stats.bestStreak) {
-          state.stats.bestStreak = state.stats.currentStreak;
-        }
-      } else {
-        wrong += 1;
-        status = 'wrong';
-        state.stats.totalAnswered += 1;
-        state.stats.totalWrong += 1;
-        state.stats.currentStreak = 0;
-        state.wrongIds.add(q.id);
-        newWrongCount += 1;
-      }
-
-      var chId = Number(q.chapter);
-      if (!chapterMap.has(chId)) {
-        chapterMap.set(chId, {
-          id: chId,
-          name: getChapterLabel(chId),
-          correct: 0,
-          total: 0
-        });
-      }
-      var chStat = chapterMap.get(chId);
-      chStat.total += 1;
-      if (isCorrect) chStat.correct += 1;
-
-      reviewItems.push({
-        examIndex: idx,
-        question: q,
-        displayOptions: dOpts,
-        chosenDisplayKey: chosen,
-        isFlagged: isFlagged,
-        status: status
-      });
-    });
-
-    var score10 = total > 0 ? (correct / total) * 10 : 0;
-    var percent = total > 0 ? (correct / total) * 100 : 0;
-    var chapterBreakdown = Array.from(chapterMap.values()).sort(function (a, b) {
-      return a.id - b.id;
-    });
-
-    var durationSec = exam.elapsedSec > 0
-      ? exam.elapsedSec
-      : Math.max(1, Math.round((Date.now() - exam.startedAt) / 1000));
-
-    exam.result = {
-      total: total,
-      correct: correct,
-      wrong: wrong,
-      unanswered: unanswered,
-      score10: score10,
-      percent: percent,
-      durationSec: durationSec,
-      sourceLabel: exam.sourceLabel,
-      chapterBreakdown: chapterBreakdown,
-      reviewItems: reviewItems,
-      hasWrong: wrong > 0 || newWrongCount > 0
-    };
-
-    state.examHistory.unshift({
-      timestamp: Date.now(),
-      sourceLabel: exam.sourceLabel,
-      score10: Number(score10.toFixed(2)),
-      correct: correct,
-      total: total,
-      durationSec: durationSec
-    });
-    if (state.examHistory.length > MAX_EXAM_HISTORY) {
-      state.examHistory = state.examHistory.slice(0, MAX_EXAM_HISTORY);
-    }
-
+  function finishSession() {
+    if (!session || session.submitted) return;
+    session.submitted = true;
+    stopTimers();
+    closeDialog();
+    const counts = sessionCounts();
+    const total = session.items.length;
+    if (!session.instant) session.items.filter(it => it.chosen !== null).forEach(recordAnswer);
+    session.duration = session.minutes ? Math.min(elapsed(), session.minutes * 60) : elapsed();
+    session.score = Math.round(counts.right * 1000 / total) / 100;
+    state.examHistory.unshift({ title: session.title, timestamp: Date.now(), score10: session.score, total, correct: counts.right, durationSec: session.duration });
+    state.examHistory = state.examHistory.slice(0, 50);
     saveState();
-    updateHeaderStats();
-    renderFilterBar();
-
-    exam.phase = 'result';
-    exam.reviewFilter = 'all';
-    renderExamView();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    reviewFilter = 'all';
+    showView('result');
+    if (session.score >= 8 && !matchMedia('(prefers-reduced-motion: reduce)').matches) celebrateScore();
   }
 
-  function renderExamResult() {
-    var res = exam.result;
-    if (!res) return;
-
-    // Score ring animation (circumference = 2 * PI * 52 = 326.73)
-    var circumference = 326.73;
-    var offset = circumference * (1 - (res.percent / 100));
-    dom.resultScoreRing.classList.remove('is-good', 'is-mid', 'is-low');
-    dom.resultGradeBadge.classList.remove('is-good', 'is-mid');
-
-    var gradeText = 'Cần ôn tập thêm';
-    var headline = 'Hãy ôn kỹ lại các câu sai nhé!';
-    if (res.score10 >= 9) {
-      gradeText = 'Xuất sắc';
-      headline = 'Phong độ tuyệt vời — sẵn sàng thi cuối kỳ!';
-      dom.resultScoreRing.classList.add('is-good');
-      dom.resultGradeBadge.classList.add('is-good');
-    } else if (res.score10 >= 8) {
-      gradeText = 'Giỏi';
-      headline = 'Kết quả rất tốt — tiếp tục duy trì nhé!';
-      dom.resultScoreRing.classList.add('is-good');
-      dom.resultGradeBadge.classList.add('is-good');
-    } else if (res.score10 >= 6.5) {
-      gradeText = 'Khá';
-      headline = 'Nền tảng khá vững — rà soát thêm các câu nhầm.';
-      dom.resultScoreRing.classList.add('is-mid');
-      dom.resultGradeBadge.classList.add('is-mid');
-    } else if (res.score10 >= 5) {
-      gradeText = 'Trung bình';
-      headline = 'Đã đạt mức trung bình — nên luyện thêm các chương yếu.';
-      dom.resultScoreRing.classList.add('is-mid');
-      dom.resultGradeBadge.classList.add('is-mid');
-    } else {
-      dom.resultScoreRing.classList.add('is-low');
+  function celebrateScore() {
+    const colors = ['#dc2626', '#f59e0b', '#10b981', '#6366f1'];
+    const layer = document.createElement('div');
+    layer.className = 'confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 44; i++) {
+      const piece = document.createElement('i');
+      piece.style.background = colors[i % colors.length];
+      piece.style.setProperty('--drift', `${(Math.random() - .5) * 52}vw`);
+      piece.style.setProperty('--lift', `-${8 + Math.random() * 28}vh`);
+      piece.style.setProperty('--turn', `${200 + Math.random() * 320}deg`);
+      layer.append(piece);
     }
-
-    dom.resultScore10.textContent = res.score10.toFixed(2);
-    dom.resultScoreRing.style.strokeDashoffset = offset.toFixed(2);
-    dom.resultGradeBadge.textContent = gradeText;
-    dom.resultTimeTaken.textContent = res.sourceLabel + ' • Thời gian: ' + formatDurationHuman(res.durationSec);
-    dom.resultHeadline.textContent = headline;
-    dom.resultCorrectTotal.textContent = res.correct + ' / ' + res.total;
-    dom.resultPercent.textContent = res.percent.toFixed(1) + '%';
-    dom.resultWrongCount.textContent = String(res.wrong);
-    dom.resultUnansweredCount.textContent = String(res.unanswered);
-
-    dom.btnExamPracticeWrong.classList.toggle('is-hidden', state.wrongIds.size === 0);
-
-    // Review filter tab counts
-    var wrongOrEmptyCount = res.reviewItems.filter(function (it) { return it.status !== 'correct'; }).length;
-    var flaggedCount = res.reviewItems.filter(function (it) { return it.isFlagged; }).length;
-    dom.reviewTabAll.textContent = 'Tất cả (' + res.total + ')';
-    dom.reviewTabWrong.textContent = 'Chỉ câu sai (' + wrongOrEmptyCount + ')';
-    dom.reviewTabFlagged.textContent = 'Chỉ câu gắn cờ (' + flaggedCount + ')';
-
-    renderExamReviewList();
+    document.querySelector('.result-summary').append(layer);
+    layer.addEventListener('animationend', () => layer.remove(), { once: true });
   }
 
-  function renderExamReviewList() {
-    var res = exam.result;
-    if (!res) return;
+  function saveButton(id, fullLabel = false) {
+    const saved = state.starredIds.has(id);
+    return button('save', saved ? 'Đã lưu' : (fullLabel ? 'Lưu câu' : 'Lưu'),
+      { value: id, glyph: 'bookmark', kind: `compact ${saved ? 'gold' : ''}`, pressed: saved });
+  }
 
-    var tabs = Array.prototype.slice.call(dom.examReviewFilters.querySelectorAll('.review-tab'));
-    tabs.forEach(function (t) {
-      t.classList.toggle('is-active', t.getAttribute('data-review-filter') === exam.reviewFilter);
-    });
+  function renderNavigator() {
+    const { navFilter, instant, index } = session;
+    const filters = [['all', 'Tất cả'], ['blank', 'Chưa làm'], ['flagged', 'Cắm cờ']];
+    if (instant) filters.push(['mistake', 'Sai']);
+    const cells = session.items.map((it, i) => {
+      const status = statusOf(it);
+      if (navFilter === 'flagged' ? !it.flagged : navFilter !== 'all' && navFilter !== status) return '';
+      const color = it.chosen === null ? '' : (instant ? status : 'selected');
+      return `<button type="button" class="nav-cell ${color} ${it.flagged ? 'flagged' : ''}" data-action="jump" data-value="${i}"
+        ${i === index ? 'aria-current="step"' : ''} aria-label="Câu ${i + 1}${it.flagged ? ', đã cắm cờ' : ''}">${i + 1}</button>`;
+    }).join('');
+    return `<aside class="navigator card ${session.gridOpen ? 'open' : ''}" id="question-grid" aria-label="Danh sách câu hỏi">
+      <div class="between"><h3>Bảng câu hỏi (${session.items.length})</h3>
+        <div class="actions">${filters.map(([key, label]) => choice('nav-filter', key, label, key === navFilter)).join('')}</div></div>
+      ${cells ? `<div class="nav-grid">${cells}</div>` : '<p class="small muted empty">Không có câu phù hợp.</p>'}
+      <div class="legend"><span><i class="dot"></i> Chưa làm</span>
+        ${instant ? '<span><i class="dot right"></i> Đúng</span><span><i class="dot mistake"></i> Sai</span>' : '<span><i class="dot selected"></i> Đã chọn</span>'}
+        <span><i class="dot flagged"></i> Cắm cờ</span></div></aside>`;
+  }
 
-    var filtered = res.reviewItems.filter(function (it) {
-      if (exam.reviewFilter === 'wrong') return it.status !== 'correct';
-      if (exam.reviewFilter === 'flagged') return it.isFlagged;
+  function renderQuiz() {
+    const { index, items, instant } = session;
+    const it = items[index];
+    const q = it.q;
+    const total = items.length;
+    const counts = sessionCounts();
+    const done = total - counts.blank;
+    const sec = timerSeconds();
+    const locked = instant && it.chosen !== null;
+    const options = it.display.items.map(opt => {
+      const selected = it.chosen === opt.displayKey;
+      let color = selected ? 'selected' : '';
+      if (locked) color = opt.displayKey === it.display.correctDisplayKey ? 'right' : (selected ? 'mistake' : 'dim');
+      return `<button type="button" class="option ${color}" data-action="answer" data-value="${esc(opt.displayKey)}"
+        aria-pressed="${selected}" ${locked ? 'disabled' : ''}>
+        <span class="option-key">${esc(opt.displayKey)}</span><span class="option-copy">${esc(opt.text)}</span>
+        ${color === 'right' ? icon('check') : color === 'mistake' ? icon('alert') : ''}</button>`;
+    }).join('');
+    const correct = statusOf(it) === 'right';
+    return `<div class="stack tight">
+      <section class="card between session-head">
+        <div class="inline">
+          <button type="button" class="icon-btn" data-nav="home" aria-label="Thoát bài làm">${icon('back')}</button>
+          <div><h2>${esc(session.title)}</h2><p class="small muted">Đã làm <strong>${done}/${total}</strong> câu
+            ${counts.flagged ? ` · <b class="saved-text">${counts.flagged} cắm cờ</b>` : ''}</p></div>
+        </div>
+        <div class="actions"><span class="timer ${session.minutes && sec <= 300 ? 'urgent' : ''}">${icon('clock')}<span id="timer-value">${formatDuration(sec)}</span></span>
+          <button type="button" class="btn compact grid-toggle" data-action="grid" aria-expanded="${session.gridOpen}" aria-controls="question-grid">${icon('grid')} Danh sách</button>
+          ${button('submit', 'Nộp bài', { kind: 'compact primary' })}</div>
+      </section>
+      ${progress(done, total, '#dc2626', 'session-track')}
+      <div class="quiz-layout">
+        <article class="card question">
+          <div class="between q-head"><div class="inline">
+            <span class="tag dark">Câu ${index + 1} / ${total}</span>${chapterTag(q.chapter)}
+            <span class="small mono muted">#${q.id} · ${esc(q.code)}</span></div>
+            <div class="actions">${button('flag', it.flagged ? 'Đã cắm cờ' : 'Xem lại', { kind: `compact ${it.flagged ? 'flagged' : ''}`, glyph: 'flag', pressed: it.flagged, title: 'Cắm cờ xem lại (F)' })}
+              ${saveButton(q.id, true)}</div></div>
+          <h2 class="q-prompt">${esc(q.question)}</h2>
+          <div class="options" aria-label="Chọn đáp án">${options}</div>
+          ${locked ? `<div class="feedback ${correct ? 'right' : 'mistake'}" role="status">${icon(correct ? 'check' : 'alert')}
+            <span>${correct ? 'Chính xác! Bạn đã nắm được câu này.' :
+              `Chưa chính xác. Đáp án đúng là <strong>${esc(it.display.correctDisplayKey)}</strong>. Bạn có thể ôn lại câu này trong mục <strong>Câu sai</strong>.`}</span></div>` : ''}
+          <div class="between question-controls">
+            ${button('prev', 'Câu trước', { glyph: 'prev', disabled: index === 0 })}
+            <span class="small hint wide-only">Phím 1–4 chọn · ←/→ chuyển</span>
+            ${index + 1 < total ? '<button type="button" class="btn ink" data-action="next">Câu sau ' + icon('next') + '</button>' : button('submit', 'Nộp bài', { kind: 'primary' })}
+          </div>
+        </article>${renderNavigator()}
+      </div></div>`;
+  }
+
+  function highlighted(text, tokens) {
+    if (!tokens?.length) return esc(text);
+    const span = document.createElement('span');
+    renderVerbatimText(span, text, tokens);
+    return span.innerHTML;
+  }
+
+  function answerLines(options, correctKey, chosen = null, tokens = []) {
+    return options.map(({ displayKey, text }) => {
+      const status = displayKey === correctKey ? 'right' : (displayKey === chosen ? 'mistake' : '');
+      return `<span class="answer-line ${status}"><b>${esc(displayKey)}.</b><span>${highlighted(text, tokens)}</span>
+        ${status ? `<span class="sr-only">${status === 'right' ? 'Đáp án đúng' : 'Đáp án đã chọn sai'}</span>` : ''}</span>`;
+    }).join('');
+  }
+
+  function renderQuestionCard(q, { item, position, collection, tokens, answers = true } = {}) {
+    const display = item ? item.display : buildDisplayOptions(q, false);
+    const status = item && statusOf(item);
+    const statusBadge = { right: ['success', 'Đúng'], mistake: ['error', 'Sai'], blank: ['', 'Bỏ trống'] };
+    const original = `#${q.id} · ${esc(q.code)}`;
+    return `<article class="card list-card">
+      <div class="between"><div class="inline">
+        <span class="tag dark">Câu ${position ?? q.id}</span>
+        ${item ? `<span class="tag ${statusBadge[status][0]}">${statusBadge[status][1]}</span>` : ''}
+        ${chapterTag(q.chapter)}<span class="micro mono muted">${item ? original : esc(q.code)}</span>
+        ${item?.flagged ? '<span class="tag saved-text">Cắm cờ</span>' : ''}</div>
+        ${collection ? button('remove', 'Bỏ', { value: q.id, kind: 'compact', glyph: 'trash', title: `Bỏ câu #${q.id} khỏi danh sách` }) : saveButton(q.id)}
+      </div>
+      <p class="prompt">${highlighted(q.question, tokens)}</p>
+      <div class="answer-list">${answerLines(display.items, answers ? display.correctDisplayKey : null, item?.chosen, tokens)}</div>
+      ${answers && q.page != null ? `<p class="micro muted source-note">${esc(formatPdfReference(q))}</p>` : ''}
+    </article>`;
+  }
+
+  function renderResult() {
+    const { items, score } = session;
+    const total = items.length;
+    const counts = sessionCounts();
+    const grade = score >= 8.5 ? 'Xuất sắc' : score >= 7 ? 'Khá giỏi' : score >= 5 ? 'Đạt yêu cầu' : 'Cần ôn tập thêm';
+    const tint = score >= 7 ? 'success-text' : score >= 5 ? 'saved-text' : 'wrong-text';
+    const filters = [['all', `Tất cả (${total})`], ['mistake', `Sai / Chưa làm (${total - counts.right})`],
+      ['right', `Đúng (${counts.right})`], ['saved', 'Đã lưu'], ['flagged', 'Cắm cờ']];
+    const filtered = items.map((item, i) => ({ item, position: i + 1 })).filter(({ item }) => {
+      if (reviewFilter === 'mistake') return statusOf(item) !== 'right';
+      if (reviewFilter === 'right') return statusOf(item) === 'right';
+      if (reviewFilter === 'saved') return state.starredIds.has(item.q.id);
+      if (reviewFilter === 'flagged') return item.flagged;
       return true;
     });
+    const breakdown = [...chapters.values()].map(ch => {
+      const list = items.filter(it => Number(it.q.chapter) === ch.id);
+      if (!list.length) return '';
+      const ok = list.filter(it => statusOf(it) === 'right').length;
+      return `<div class="breakdown-row"><span>${esc(ch.label)}</span>${progress(ok, list.length, chapterColors[ch.id - 1])}<strong>${ok}/${list.length}</strong></div>`;
+    }).join('');
+    return `<div class="stack tight">
+      <section class="card result-summary"><div class="between">
+        <div><h2>${esc(session.title)}</h2><p class="score ${tint}">${score.toFixed(2)} <small>/ 10</small></p>
+          <strong class="${tint}">${grade} (${percent(counts.right, total)}%)</strong>
+          <div class="actions metrics"><span class="tag success">✓ ${counts.right} đúng</span><span class="tag error">× ${counts.mistake} sai</span>
+            <span class="tag">○ ${counts.blank} bỏ trống</span><span class="tag">${icon('clock')} ${formatDuration(session.duration)}</span></div></div>
+        <div class="breakdown"><h3>Phân tích theo chương</h3>${breakdown}</div></div>
+        <div class="actions">${counts.mistake ? button('retry', `Làm lại ${counts.mistake} câu sai`, { kind: 'danger', glyph: 'retry' }) : ''}
+          ${button('exam', 'Thi thử đề mới', { kind: 'primary', glyph: 'shuffle' })}<button type="button" class="btn" data-nav="home">Về trang chủ</button></div>
+      </section>
+      <div class="card pad between"><h3>Xem lại chi tiết (${filtered.length} câu)</h3>
+        <div class="actions review-filters">${filters.map(([key, label]) => choice('review-filter', key, label, key === reviewFilter)).join('')}</div></div>
+      <div class="results-list">${filtered.map(row => renderQuestionCard(row.item.q, row)).join('') || '<p class="card empty">Không có câu hỏi trong mục này.</p>'}</div>
+    </div>`;
+  }
 
-    dom.examReviewList.textContent = '';
+  function filteredBank() {
+    const tokens = getSearchTokens(bank.query);
+    const idToken = tokens.find(token => /^#\d+$/.test(token));
+    return questions.filter(q => (!bank.chapter || Number(q.chapter) === bank.chapter) &&
+      (!idToken || q.id === Number(idToken.slice(1))) && tokens.every(t => searchIndex.get(q.id).includes(t)));
+  }
 
-    if (filtered.length === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'history-empty';
-      empty.textContent = exam.reviewFilter === 'wrong'
-        ? 'Không có câu sai nào trong bài thi này!'
-        : 'Không có câu nào được gắn cờ trong bài thi này.';
-      dom.examReviewList.appendChild(empty);
-      return;
+  function renderBank() {
+    const all = questions.length;
+    const reveal = state.settings.showBankAnswers;
+    return `<div class="stack tight">
+      <section class="card pad tools-head">
+        <div class="between"><div><h2>Tra Cứu Ngân Hàng ${all} Câu</h2>
+          <p class="small muted">Tìm theo từ khóa có dấu hoặc không dấu, số câu (ví dụ #120) hoặc mã đề.</p></div>
+          <div class="actions">${button('flash', 'Thẻ ôn tập', { kind: 'compact', glyph: 'cards' })}
+            ${button('bank-answers', reveal ? 'Ẩn đáp án đúng' : 'Hiện đáp án đúng', { kind: 'compact', glyph: reveal ? 'eye-off' : 'eye', pressed: reveal })}</div></div>
+        <div class="search-row"><label class="search-box">${icon('search')}
+          <input id="bank-query" type="search" aria-label="Tìm câu hỏi" placeholder="Nhập từ khóa cần tìm…" value="${esc(bank.query)}"></label>
+          <select class="chapter-select" data-select="bank-chapter" aria-label="Lọc theo chương">
+            <option value="0">Tất cả ${chapters.size} chương (${all})</option>
+            ${[...chapters.values()].map(ch => `<option value="${ch.id}" ${bank.chapter === ch.id ? 'selected' : ''}>${esc(ch.label)} (${ch.questions.length})</option>`).join('')}
+          </select></div>
+        <p class="small muted" id="bank-count" role="status"></p>
+      </section><div id="bank-results" class="results-list"></div><div id="bank-pages" class="actions pager"></div></div>`;
+  }
+
+  function renderBankResults() {
+    const list = filteredBank();
+    const pages = Math.max(1, Math.ceil(list.length / BANK_PAGE_SIZE));
+    bank.page = Math.max(1, Math.min(bank.page, pages));
+    const start = (bank.page - 1) * BANK_PAGE_SIZE;
+    const tokens = getSearchTokens(bank.query);
+    $('bank-count').textContent = `Tìm thấy ${list.length} câu · Trang ${bank.page}/${pages}`;
+    $('bank-results').innerHTML = list.slice(start, start + BANK_PAGE_SIZE)
+      .map(q => renderQuestionCard(q, { answers: state.settings.showBankAnswers, tokens })).join('') ||
+      '<p class="card empty">Không tìm thấy câu hỏi phù hợp.</p>';
+    $('bank-pages').innerHTML = pages === 1 ? '' : `${button('bank-page', 'Trang trước', { value: bank.page - 1, kind: 'compact', glyph: 'prev', disabled: bank.page === 1 })}
+      <span class="small muted">Trang ${bank.page} / ${pages}</span>
+      ${button('bank-page', 'Trang sau', { value: bank.page + 1, kind: 'compact', glyph: 'next', disabled: bank.page === pages })}`;
+    $('bank-pages').hidden = pages === 1;
+  }
+
+  function collectionIds(kind) { return kind === 'wrong' ? state.wrongIds : state.starredIds; }
+
+  function collectionList(kind, chapter = collectionChapter[kind]) {
+    return [...collectionIds(kind)].map(id => byId.get(id)).filter(q => q && (!chapter || Number(q.chapter) === chapter));
+  }
+
+  function startCollection(kind, chapter = collectionChapter[kind]) {
+    const list = collectionList(kind, chapter);
+    const title = `Ôn ${kind === 'wrong' ? 'câu sai' : 'câu đã lưu'}${chapter ? ` · ${chapters.get(chapter).label}` : ''} (${list.length} câu)`;
+    startSession(title, fisherYatesShuffle(list), { instant: true });
+  }
+
+  function renderCollection() {
+    const wrong = view === 'wrong';
+    const all = collectionList(view, 0);
+    const list = collectionList(view);
+    const chapter = collectionChapter[view];
+    const title = wrong ? 'Tổng Hợp Các Câu Làm Sai' : 'Danh Sách Câu Đã Lưu';
+    const glyph = wrong ? 'alert' : 'bookmark';
+    const filters = [...chapters.values()].map(ch =>
+      choice('collection-chapter', ch.id, `${ch.label} (${all.filter(q => Number(q.chapter) === ch.id).length})`, chapter === ch.id)).join('');
+    return `<div class="stack tight">
+      <section class="card pad between"><div><h2 class="collection-title">${icon(glyph, wrong ? 'wrong-text' : 'saved-text')} ${title} <span class="tag">${all.length}</span></h2>
+        <p class="small muted">${wrong ? 'Các câu bạn trả lời sai khi luyện tập hoặc thi thử được lưu tại đây.' : 'Các câu bạn đã đánh dấu khi làm bài hoặc tra cứu.'}</p></div>
+        <div class="actions">${list.length ? button('collection-practice', `Làm lại ${list.length} câu này`, { kind: 'compact primary', glyph: 'play' }) + button('flash', 'Thẻ ôn tập', { kind: 'compact', glyph: 'cards' }) : ''}
+          ${all.length ? button('clear-collection', 'Xóa tất cả', { kind: 'compact' }) : ''}</div></section>
+      ${wrong ? `<div class="card collection-options">${checkbox('autoRemoveWrong', 'Tự động bỏ khỏi danh sách sai khi trả lời đúng lại')}</div>` : ''}
+      <div class="actions">${choice('collection-chapter', 0, `Tất cả (${all.length})`, !chapter)}${filters}</div>
+      <div class="results-list">${list.map(q => renderQuestionCard(q, { collection: true })).join('') ||
+        `<div class="card empty">${icon(glyph)}<h3>${chapter ? `Chưa có câu ${wrong ? 'sai' : 'đã lưu'} trong chương này.` :
+          (wrong ? 'Bạn chưa có câu sai nào.' : 'Bạn chưa lưu câu hỏi nào.')}</h3>
+          <p>${wrong ? 'Các câu sai sẽ xuất hiện sau khi bạn trả lời trong lúc luyện hoặc nộp bài thi.' : 'Chọn “Lưu câu” khi làm bài hoặc “Lưu” ở mục Tra cứu để quay lại ôn sau.'}</p>
+          <button type="button" class="btn primary compact" data-nav="home">Về trang chủ</button></div>`}</div></div>`;
+  }
+
+  function startFlashcards() {
+    const list = view === 'bank' ? filteredBank() : collectionList(view);
+    if (!list.length) { showToast('Chưa có câu hỏi khớp bộ lọc để tạo thẻ.'); return; }
+    flash = { origin: view, deck: fisherYatesShuffle(list), index: 0, flipped: false };
+    showView('flash');
+  }
+
+  function stepFlash(delta) {
+    const next = flash.index + delta;
+    if (next < 0 || next >= flash.deck.length) return;
+    flash.index = next;
+    flash.flipped = false;
+    render();
+  }
+
+  function renderFlash() {
+    const q = flash.deck[flash.index];
+    const display = buildDisplayOptions(q, false);
+    const total = flash.deck.length;
+    return `<div class="stack tight flash">
+      <section class="card pad"><div class="between"><div class="inline">
+        ${button('flash-back', 'Quay lại', { kind: 'compact', glyph: 'back' })}<h2>Thẻ ôn tập</h2></div>
+        ${button('flash-shuffle', 'Trộn thẻ', { kind: 'compact', glyph: 'shuffle' })}</div>
+        <div class="between source-note"><span class="small muted">Thẻ ${flash.index + 1} / ${total}</span>
+          ${checkbox('flashcardShowOptions', 'Hiện lựa chọn ở mặt trước')}</div></section>
+      <article class="card pad"><div class="between"><div class="inline">${chapterTag(q.chapter)}
+        <span class="micro mono muted">#${q.id} · ${esc(q.code)}</span></div>${saveButton(q.id, true)}</div>
+        <button type="button" class="flash-face" data-action="flip" aria-pressed="${flash.flipped}">
+          ${flash.flipped ? `<span class="small success-text">Đáp án đúng</span><span class="question-copy">${esc(display.correctOrigKey)}. ${esc(q.options[display.correctOrigKey])}</span>
+            <span class="answer-list">${answerLines(display.items, display.correctDisplayKey)}</span>
+            <span class="micro muted">${esc(formatPdfReference(q))} · Bấm để xem câu hỏi</span>` :
+            `<span class="question-copy">${esc(q.question)}</span>
+            ${state.settings.flashcardShowOptions ? `<span class="answer-list">${answerLines(display.items, null)}</span>` : ''}
+            <span class="small muted">${icon('retry')} Bấm để lật thẻ</span>`}
+        </button>
+        <div class="between">${button('flash-prev', 'Thẻ trước', { kind: 'compact', glyph: 'prev', disabled: flash.index === 0 })}
+          ${button('flash-wrong', state.wrongIds.has(q.id) ? 'Gỡ khỏi câu sai' : 'Đánh dấu cần ôn', { kind: 'compact', glyph: 'flag', pressed: state.wrongIds.has(q.id) })}
+          ${button('flash-next', 'Thẻ sau', { kind: 'compact ink', glyph: 'next', disabled: flash.index + 1 === total })}</div>
+      </article></div>`;
+  }
+
+  function renderHistory() {
+    const rows = [...chapters.values()].map(ch => {
+      const s = chapterStats(ch);
+      const attempts = s.right + s.wrong;
+      return `<div class="history-row"><div><div class="inline">${chapterTag(ch.id)}<span class="small muted">${s.mastered}/${ch.questions.length} câu đã đúng</span></div>
+        <p class="small muted">${esc(ch.topic)}</p></div><div class="history-accuracy">${progress(s.right, attempts, percent(s.right, attempts) >= 80 ? '#10b981' : '#f59e0b')}
+        <strong class="small">${attempts ? percent(s.right, attempts) + '%' : '—'}</strong></div></div>`;
+    }).join('');
+    const history = state.examHistory.map(h => `<tr><td>${esc(h.title)}</td>
+      <td><strong class="${h.score10 >= 8 ? 'success-text' : h.score10 >= 5 ? 'saved-text' : 'wrong-text'}">${h.score10.toFixed(2)}/10</strong></td>
+      <td>${h.correct}/${h.total}</td><td class="wide-only">${formatDuration(h.durationSec)}</td><td class="muted">${esc(formatDateTime(h.timestamp))}</td></tr>`).join('');
+    return `<div class="stack"><section class="card pad"><h2>Độ Chính Xác Theo Từng Chương</h2>${rows}</section>
+      <section class="card pad"><div class="between"><h2>Lịch Sử Thi Thử &amp; Luyện Tập</h2>
+        ${history ? '<button type="button" class="text-btn" data-action="clear-history">Xóa lịch sử</button>' : ''}</div>
+        ${history ? `<div class="table-wrap"><table><thead><tr><th>Bài làm</th><th>Điểm</th><th>Đúng</th><th class="wide-only">Thời gian</th><th>Ngày giờ</th></tr></thead>
+          <tbody>${history}</tbody></table></div>` : '<p class="empty">Hoàn thành một lượt luyện tập hoặc thi thử để xem kết quả tại đây.</p>'}</section></div>`;
+  }
+
+  function render() {
+    const previous = document.activeElement;
+    const content = $('view');
+    const gridScroll = view === 'quiz' && content.querySelector('.nav-grid')?.scrollTop;
+    const keepFocus = content.contains(previous) && previous.matches('[data-action], [data-select], [data-setting]');
+    const renderers = { home: renderHome, quiz: renderQuiz, result: renderResult, bank: renderBank, wrong: renderCollection, saved: renderCollection, history: renderHistory, flash: renderFlash };
+    content.innerHTML = renderers[view]();
+    if (gridScroll) {
+      const grid = content.querySelector('.nav-grid');
+      if (grid) grid.scrollTop = gridScroll;
     }
+    if (view === 'bank') renderBankResults();
+    updateHeader();
+    if (keepFocus) {
+      const attr = previous.hasAttribute('data-action') ? 'action' : previous.hasAttribute('data-select') ? 'select' : 'setting';
+      const replacement = [...content.querySelectorAll(`[data-${attr}="${previous.dataset[attr]}"]`)].find(el => el.dataset.value === previous.dataset.value && !el.disabled);
+      (replacement || $('app')).focus({ preventScroll: true });
+    }
+  }
 
-    var frag = document.createDocumentFragment();
-    filtered.forEach(function (item) {
-      var q = item.question;
-      var dOpts = item.displayOptions;
+  function exportProgress() {
+    const backup = { course: STORAGE_KEY, version: 1, progress: serializableState() };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lich-su-dang-hk261-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Đã xuất bản sao lưu tiến độ.');
+  }
 
-      var card = document.createElement('article');
-      card.className = 'review-card is-' + item.status;
-
-      // Top bar
-      var top = document.createElement('div');
-      top.className = 'review-card-top';
-
-      var chips = document.createElement('div');
-      chips.className = 'meta-chips';
-
-      var idxChip = document.createElement('span');
-      idxChip.className = 'meta-chip';
-      idxChip.textContent = 'Câu ' + (item.examIndex + 1);
-      chips.appendChild(idxChip);
-
-      var verdict = document.createElement('span');
-      verdict.className = 'review-verdict ' + (
-        item.status === 'correct' ? 'review-verdict--ok'
-          : item.status === 'wrong' ? 'review-verdict--bad'
-          : 'review-verdict--empty'
-      );
-      verdict.textContent = item.status === 'correct'
-        ? '✓ Đúng'
-        : item.status === 'wrong'
-        ? '✗ Sai'
-        : '• Bỏ trống';
-      chips.appendChild(verdict);
-
-      if (item.isFlagged) {
-        var fChip = document.createElement('span');
-        fChip.className = 'meta-chip';
-        fChip.textContent = '🚩 Gắn cờ';
-        chips.appendChild(fChip);
+  async function importProgress(file) {
+    if (!file) return;
+    let imported;
+    try {
+      const backup = JSON.parse(await file.text());
+      const data = backup.progress;
+      if (backup.course !== STORAGE_KEY || backup.version !== 1 || !Array.isArray(data?.starredIds) ||
+        !Array.isArray(data.wrongIds) || !Array.isArray(data.examHistory) || !data.settings || !data.stats) {
+        throw new Error();
       }
-
-      var starBtn = document.createElement('button');
-      starBtn.type = 'button';
-      starBtn.className = 'star-btn' + (state.starredIds.has(q.id) ? ' is-starred' : '');
-      starBtn.setAttribute('aria-label', 'Đánh dấu sao câu hỏi');
-      starBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-      starBtn.addEventListener('click', function () {
-        var nowStarred = toggleStar(q.id);
-        starBtn.classList.toggle('is-starred', nowStarred);
-      });
-
-      top.appendChild(chips);
-      top.appendChild(starBtn);
-      card.appendChild(top);
-
-      // Verbatim Question
-      var qEl = document.createElement('div');
-      qEl.className = 'review-question';
-      qEl.textContent = q.question;
-      card.appendChild(qEl);
-
-      // Options
-      var optsWrap = document.createElement('div');
-      optsWrap.className = 'review-options';
-
-      dOpts.items.forEach(function (opt) {
-        var isCorrect = opt.displayKey === dOpts.correctDisplayKey;
-        var isChosen = opt.displayKey === item.chosenDisplayKey;
-
-        var row = document.createElement('div');
-        row.className = 'review-opt' +
-          (isCorrect ? ' is-correct' : '') +
-          (!isCorrect && isChosen ? ' is-chosen-wrong' : '');
-
-        var kSpan = document.createElement('span');
-        kSpan.className = 'review-opt-key';
-        kSpan.textContent = opt.displayKey + '.';
-
-        var tSpan = document.createElement('span');
-        tSpan.className = 'review-opt-text';
-        tSpan.textContent = opt.text; // 100% verbatim
-
-        row.appendChild(kSpan);
-        row.appendChild(tSpan);
-
-        var tags = document.createElement('span');
-        tags.className = 'review-opt-tags';
-        if (isCorrect) {
-          var cTag = document.createElement('span');
-          cTag.className = 'mini-tag mini-tag--correct';
-          cTag.textContent = 'Đáp án đúng';
-          tags.appendChild(cTag);
-        }
-        if (isChosen && !isCorrect) {
-          var wTag = document.createElement('span');
-          wTag.className = 'mini-tag mini-tag--wrong';
-          wTag.textContent = 'Bạn chọn';
-          tags.appendChild(wTag);
-        }
-        if (tags.childNodes.length > 0) {
-          row.appendChild(tags);
-        }
-
-        optsWrap.appendChild(row);
-      });
-      card.appendChild(optsWrap);
-
-      frag.appendChild(card);
+      imported = makeState(data);
+    } catch { showToast('Tệp này không phải bản sao lưu tiến độ Lịch sử Đảng hợp lệ.'); return; }
+    ask('Khôi phục tiến độ?', 'Tiến độ trên trình duyệt sẽ được thay bằng dữ liệu từ bản sao lưu này.', 'Khôi phục', () => {
+      state = imported;
+      saveState();
+      showView('home');
+      showToast('Đã khôi phục tiến độ.');
     });
-
-    dom.examReviewList.appendChild(frag);
   }
 
-  /* ========================================================================
-     11. BANK & FLASHCARD MODE
-     ======================================================================== */
-
-  function initFlashcardDeck(forceShuffle) {
-    var pool = getFilteredQuestions();
-    bank.fcDeck = (forceShuffle || state.settings.randomOrder)
-      ? fisherYatesShuffle(pool)
-      : pool;
-    bank.fcIndex = 0;
-    bank.fcFlipped = false;
-  }
-
-  function switchBankSubMode(subMode) {
-    state.settings.bankSubMode = subMode === 'list' ? 'list' : 'flashcard';
-    saveState();
-    renderBankView();
-  }
-
-  function renderBankView() {
-    var isFc = state.settings.bankSubMode === 'flashcard';
-    dom.subtabFlashcard.classList.toggle('is-active', isFc);
-    dom.subtabFlashcard.setAttribute('aria-selected', isFc ? 'true' : 'false');
-    dom.subtabList.classList.toggle('is-active', !isFc);
-    dom.subtabList.setAttribute('aria-selected', !isFc ? 'true' : 'false');
-
-    dom.bankFlashcardTools.classList.toggle('is-hidden', !isFc);
-    dom.bankListTools.classList.toggle('is-hidden', isFc);
-    dom.bankFlashcardView.classList.toggle('is-hidden', !isFc);
-    dom.bankListView.classList.toggle('is-hidden', isFc);
-
-    if (isFc) {
-      renderFlashcard(false);
-    } else {
-      renderBankList();
-    }
-  }
-
-  function renderFlashcard(instantUnflip) {
-    if (bank.fcDeck.length === 0) {
-      dom.flashcardActiveStage.classList.add('is-hidden');
-      dom.flashcardEmptyState.classList.remove('is-hidden');
-      return;
-    }
-
-    dom.flashcardEmptyState.classList.add('is-hidden');
-    dom.flashcardActiveStage.classList.remove('is-hidden');
-
-    if (instantUnflip && dom.flashcardCard.classList.contains('is-flipped')) {
-      dom.flashcardCard.style.transition = 'none';
-      dom.flashcardCard.classList.remove('is-flipped');
-      void dom.flashcardCard.offsetWidth;
-      dom.flashcardCard.style.transition = '';
-    } else {
-      dom.flashcardCard.classList.toggle('is-flipped', bank.fcFlipped);
-    }
-
-    var total = bank.fcDeck.length;
-    var q = bank.fcDeck[bank.fcIndex];
-    var correctKey = resolveCorrectKey(q);
-    var keys = getSortedOptionKeys(q.options);
-    var isStarred = state.starredIds.has(q.id);
-    var isWrong = state.wrongIds.has(q.id);
-
-    dom.fcCounter.textContent = 'Thẻ ' + (bank.fcIndex + 1) + ' / ' + total;
-    dom.fcProgressFill.style.width = (((bank.fcIndex + 1) / total) * 100).toFixed(2) + '%';
-
-    buildMetaChips(dom.fcFrontMeta, q, { showPage: true, showWrongBadge: true });
-
-    dom.btnFcStarFront.classList.toggle('is-starred', isStarred);
-    dom.btnFcStarBack.classList.toggle('is-starred', isStarred);
-
-    // Front: Verbatim Question
-    dom.fcQuestionText.textContent = q.question;
-
-    // Optional Front Options preview
-    if (state.settings.flashcardShowOptions) {
-      dom.fcFrontOptions.classList.remove('is-hidden');
-      dom.fcFrontOptions.textContent = '';
-      keys.forEach(function (k) {
-        var row = document.createElement('div');
-        row.className = 'fc-front-opt';
-        var ks = document.createElement('strong');
-        ks.textContent = k + '.';
-        var ts = document.createElement('span');
-        ts.textContent = q.options[k]; // verbatim
-        row.appendChild(ks);
-        row.appendChild(ts);
-        dom.fcFrontOptions.appendChild(row);
-      });
-    } else {
-      dom.fcFrontOptions.classList.add('is-hidden');
-    }
-
-    // Back: Verbatim Correct Answer + All Original Options
-    dom.fcPdfRef.textContent = 'Đáp án đúng';
-    dom.fcCorrectAnswerBox.textContent = '';
-    var ansKeySpan = document.createElement('span');
-    ansKeySpan.textContent = correctKey + '. ';
-    var ansTextSpan = document.createElement('span');
-    ansTextSpan.textContent = q.options[correctKey] != null ? q.options[correctKey] : '';
-    dom.fcCorrectAnswerBox.appendChild(ansKeySpan);
-    dom.fcCorrectAnswerBox.appendChild(ansTextSpan);
-
-    dom.fcBackOptionsList.textContent = '';
-    keys.forEach(function (k) {
-      var row = document.createElement('div');
-      row.className = 'fc-back-opt' + (k === correctKey ? ' is-correct' : '');
-      var ks = document.createElement('span');
-      ks.className = 'fc-back-opt-key';
-      ks.textContent = k + '.';
-      var ts = document.createElement('span');
-      ts.className = 'fc-back-opt-text';
-      ts.textContent = q.options[k]; // verbatim
-      row.appendChild(ks);
-      row.appendChild(ts);
-      dom.fcBackOptionsList.appendChild(row);
+  function resetProgress() {
+    ask('Đặt lại toàn bộ tiến độ?', 'Danh sách câu sai, câu đã lưu, thống kê và lịch sử trên trình duyệt này sẽ bị xóa.', 'Đặt lại', () => {
+      const theme = state.settings.theme;
+      state = makeState({ settings: { theme } });
+      randomCount = questions.length;
+      bank.query = '';
+      bank.page = 1;
+      bank.chapter = collectionChapter.wrong = collectionChapter.saved = 0;
+      saveState();
+      render();
+      showToast('Đã đặt lại tiến độ học tập.');
     });
-
-    dom.btnFcPrev.disabled = bank.fcIndex === 0;
-    dom.btnFcNext.disabled = bank.fcIndex >= total - 1;
-    dom.fcToggleWrongText.textContent = isWrong ? '✓ Gỡ khỏi câu sai' : 'Đánh dấu cần ôn';
   }
 
-  function flipFlashcard() {
-    if (bank.fcDeck.length === 0) return;
-    bank.fcFlipped = !bank.fcFlipped;
-    dom.flashcardCard.classList.toggle('is-flipped', bank.fcFlipped);
-  }
-
-  function stepFlashcard(delta) {
-    if (bank.fcDeck.length === 0) return;
-    var nextIdx = bank.fcIndex + delta;
-    if (nextIdx < 0 || nextIdx >= bank.fcDeck.length) return;
-    bank.fcIndex = nextIdx;
-    bank.fcFlipped = false;
-    renderFlashcard(true);
-  }
-
-  function renderBankList() {
-    var pool = getFilteredQuestions();
-    var tokens = getSearchTokens(bank.searchQuery);
-
-    dom.btnClearSearch.classList.toggle('is-hidden', bank.searchQuery.length === 0);
-
-    var matches = pool;
-    if (tokens.length > 0) {
-      matches = pool.filter(function (q) {
-        var idxText = searchIndexMap.get(q.id) || '';
-        for (var i = 0; i < tokens.length; i++) {
-          if (idxText.indexOf(tokens[i]) === -1) return false;
-        }
-        return true;
+  const actions = {
+    'exam-count': n => { state.settings.examCount = Number(n); saveState(); render(); },
+    balance: () => { state.settings.balanced = !state.settings.balanced; saveState(); render(); },
+    exam: startExam,
+    'random-count': n => { randomCount = Number(n); render(); },
+    random: () => startSession(`Luyện ngẫu nhiên ${randomCount} câu`, fisherYatesShuffle(questions).slice(0, randomCount)),
+    'chapter-seq': id => startChapter(Number(id), false),
+    'chapter-mix': id => startChapter(Number(id), true),
+    'quick-wrong': () => startCollection('wrong', 0),
+    answer: chooseAnswer,
+    save: id => { toggleSaved(Number(id)); render(); },
+    flag: () => { const it = session.items[session.index]; it.flagged = !it.flagged; render(); },
+    jump: index => goQuestion(Number(index)),
+    prev: () => goQuestion(session.index - 1),
+    next: () => goQuestion(session.index + 1),
+    grid: () => { session.gridOpen = !session.gridOpen; render(); },
+    'nav-filter': key => { session.navFilter = key; render(); },
+    submit: confirmSubmit,
+    retry: () => {
+      const wrong = session.items.filter(it => statusOf(it) === 'mistake').map(it => it.q);
+      startSession(`Làm lại ${wrong.length} câu sai`, fisherYatesShuffle(wrong), { instant: true });
+    },
+    'review-filter': key => { reviewFilter = key; render(); },
+    'bank-page': page => { bank.page = Number(page); renderBankResults(); $('app').focus(); window.scrollTo(0, 0); },
+    'bank-answers': () => { state.settings.showBankAnswers = !state.settings.showBankAnswers; saveState(); render(); },
+    'collection-chapter': id => { collectionChapter[view] = Number(id); render(); },
+    'collection-practice': () => startCollection(view),
+    remove: id => { collectionIds(view).delete(Number(id)); saveState(); render(); },
+    'clear-collection': () => {
+      const name = view === 'wrong' ? 'câu sai' : 'câu đã lưu';
+      ask(`Xóa tất cả ${name}?`, `Xóa danh sách ${name} của tất cả các chương trên trình duyệt này.`, 'Xóa danh sách', () => {
+        collectionIds(view).clear(); saveState(); render();
       });
-    }
+    },
+    'clear-history': () => ask('Xóa lịch sử làm bài?', 'Điểm số và thời gian của các lượt đã hoàn thành sẽ bị xóa.', 'Xóa lịch sử', () => {
+      state.examHistory = []; saveState(); render();
+    }),
+    flash: startFlashcards,
+    'flash-back': () => navigate(flash.origin),
+    flip: () => { flash.flipped = !flash.flipped; render(); },
+    'flash-next': () => stepFlash(1),
+    'flash-prev': () => stepFlash(-1),
+    'flash-shuffle': () => { flash.deck = fisherYatesShuffle(flash.deck); flash.index = 0; flash.flipped = false; render(); },
+    'flash-wrong': () => {
+      const id = flash.deck[flash.index].id;
+      if (state.wrongIds.has(id)) state.wrongIds.delete(id);
+      else state.wrongIds.add(id);
+      saveState(); render();
+    },
+    export: exportProgress,
+    import: () => $('import-file').click(),
+    reset: resetProgress
+  };
 
-    var totalMatches = matches.length;
-    var slice = matches.slice(0, bank.visibleLimit);
-
-    dom.bankSearchCount.textContent = totalMatches === pool.length
-      ? 'Hiển thị ' + slice.length + ' / ' + totalMatches + ' câu hỏi (' + getFilterLabel(state.settings.activeFilter) + ')'
-      : 'Tìm thấy ' + totalMatches + ' câu khớp (đang hiển thị ' + slice.length + ')';
-
-    dom.bankListContainer.textContent = '';
-
-    if (totalMatches === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'state-card';
-      var h = document.createElement('h2');
-      h.textContent = 'Không tìm thấy câu hỏi phù hợp';
-      var p = document.createElement('p');
-      p.textContent = tokens.length > 0
-        ? 'Thử tìm với từ khóa ngắn hơn hoặc xóa bộ lọc chương hiện tại.'
-        : 'Chưa có câu hỏi nào trong mục lọc này.';
-      empty.appendChild(h);
-      empty.appendChild(p);
-      dom.bankListContainer.appendChild(empty);
-      dom.bankLoadMoreWrap.classList.add('is-hidden');
-      return;
-    }
-
-    var frag = document.createDocumentFragment();
-    var globalShow = state.settings.showBankAnswers;
-
-    slice.forEach(function (q) {
-      var isRevealed = globalShow || bank.revealedIds.has(q.id);
-      var correctKey = resolveCorrectKey(q);
-      var keys = getSortedOptionKeys(q.options);
-
-      var card = document.createElement('article');
-      card.className = 'bank-card';
-
-      // Header
-      var header = document.createElement('div');
-      header.className = 'bank-card-header';
-
-      var chips = document.createElement('div');
-      chips.className = 'meta-chips';
-      buildMetaChips(chips, q, { showPage: true, showWrongBadge: true });
-
-      var actions = document.createElement('div');
-      actions.className = 'card-header-actions';
-
-      if (state.wrongIds.has(q.id)) {
-        var rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'chip-action-btn';
-        rmBtn.textContent = '✓ Gỡ câu sai';
-        rmBtn.addEventListener('click', function () {
-          removeWrongId(q.id);
-          renderBankList();
-        });
-        actions.appendChild(rmBtn);
-      }
-
-      var starBtn = document.createElement('button');
-      starBtn.type = 'button';
-      starBtn.className = 'star-btn' + (state.starredIds.has(q.id) ? ' is-starred' : '');
-      starBtn.setAttribute('aria-label', 'Đánh dấu sao câu hỏi');
-      starBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-      starBtn.addEventListener('click', function () {
-        var nowStarred = toggleStar(q.id);
-        starBtn.classList.toggle('is-starred', nowStarred);
-        if (state.settings.activeFilter === 'starred') {
-          renderBankList();
-        }
-      });
-      actions.appendChild(starBtn);
-
-      header.appendChild(chips);
-      header.appendChild(actions);
-      card.appendChild(header);
-
-      // Verbatim Question (with non-mutating search mark highlight)
-      var qEl = document.createElement('div');
-      qEl.className = 'bank-card-question';
-      renderVerbatimText(qEl, q.question, tokens);
-      card.appendChild(qEl);
-
-      // Options
-      var optsGrid = document.createElement('div');
-      optsGrid.className = 'bank-options';
-
-      keys.forEach(function (k) {
-        var optDiv = document.createElement('div');
-        optDiv.className = 'bank-opt' + (isRevealed && k === correctKey ? ' is-revealed-correct' : '');
-
-        var kSpan = document.createElement('span');
-        kSpan.className = 'bank-opt-key';
-        kSpan.textContent = k + '.';
-
-        var tSpan = document.createElement('span');
-        tSpan.className = 'bank-opt-text';
-        renderVerbatimText(tSpan, q.options[k], tokens);
-
-        optDiv.appendChild(kSpan);
-        optDiv.appendChild(tSpan);
-        optsGrid.appendChild(optDiv);
-      });
-      card.appendChild(optsGrid);
-
-      // Footer (only render if answers are globally hidden)
-      if (!globalShow) {
-        var footer = document.createElement('div');
-        footer.className = 'bank-card-footer';
-
-        var hint = document.createElement('span');
-        hint.className = 'text-muted';
-        hint.style.fontSize = '0.8rem';
-        hint.textContent = isRevealed ? 'Đang hiện đáp án đúng' : 'Đáp án đang ẩn';
-        footer.appendChild(hint);
-
-        var revealBtn = document.createElement('button');
-        revealBtn.type = 'button';
-        revealBtn.className = 'btn btn-ghost btn-sm';
-        revealBtn.textContent = isRevealed ? 'Ẩn đáp án' : 'Xem đáp án';
-        revealBtn.addEventListener('click', function () {
-          if (bank.revealedIds.has(q.id)) {
-            bank.revealedIds.delete(q.id);
-          } else {
-            bank.revealedIds.add(q.id);
-          }
-          renderBankList();
-        });
-        footer.appendChild(revealBtn);
-        card.appendChild(footer);
-      }
-      frag.appendChild(card);
-    });
-
-    dom.bankListContainer.appendChild(frag);
-
-    if (slice.length < totalMatches) {
-      dom.bankLoadMoreWrap.classList.remove('is-hidden');
-      var remaining = totalMatches - slice.length;
-      dom.btnBankLoadMore.textContent = 'Xem thêm ' + Math.min(BANK_PAGE_SIZE, remaining) + ' câu';
-      dom.btnBankShowAll.textContent = 'Hiển thị tất cả (' + totalMatches + ' câu)';
-    } else {
-      dom.bankLoadMoreWrap.classList.add('is-hidden');
-    }
+  function shortcut(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented || $('confirm-dialog').open) return;
+    if (event.key === 'Escape') { setMenu(false); return; }
+    if (event.target.matches('input, select, textarea, [contenteditable="true"]')) return;
+    if (view === 'flash') {
+      if (event.key === 'ArrowRight') stepFlash(1);
+      else if (event.key === 'ArrowLeft') stepFlash(-1);
+      else if (event.key === ' ' && !event.target.closest('button')) actions.flip();
+      else if (event.key.toLowerCase() === 's') actions.save(flash.deck[flash.index].id);
+      else return;
+    } else if (view === 'quiz') {
+      const key = event.key.toUpperCase();
+      const it = session.items[session.index];
+      const opt = /^[1-9]$/.test(key) ? it.display.items[Number(key) - 1] : it.display.items.find(o => o.displayKey === key);
+      if (opt) chooseAnswer(opt.displayKey);
+      else if (event.key === 'ArrowRight') actions.next();
+      else if (event.key === 'ArrowLeft') actions.prev();
+      else if (key === 'S' && !event.repeat) actions.save(it.q.id);
+      else if (key === 'F' && !event.repeat) actions.flag();
+      else return;
+    } else return;
+    event.preventDefault();
   }
-
-  /* ========================================================================
-     12. Keyboard Shortcuts
-     ======================================================================== */
-
-  function handleGlobalKeydown(e) {
-    if (e.key === 'Escape') {
-      if (!dom.confirmModal.classList.contains('is-hidden')) {
-        closeConfirmModal();
-        return;
-      }
-      if (!dom.statsModal.classList.contains('is-hidden')) {
-        closeStatsModal();
-        return;
-      }
-      if (dom.examNavPanel.classList.contains('is-open')) {
-        closeExamDrawer();
-        return;
-      }
-      return;
-    }
-
-    if (isAnyModalOpen()) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-    var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-    var key = e.key;
-    var lower = key.toLowerCase();
-
-    // PRACTICE MODE SHORTCUTS
-    if (state.settings.activeMode === 'practice' && practice.deck.length > 0 && !practice.completed) {
-      var rec = ensurePracticeRecord(practice.index);
-      var dOpts = rec.displayOptions;
-      var q = practice.deck[practice.index];
-
-      // A-E or 1-5 select option
-      if (rec.chosenDisplayKey === null) {
-        var optIdx = -1;
-        if (lower >= '1' && lower <= '9') {
-          optIdx = Number(lower) - 1;
-        } else if (lower.length === 1 && lower >= 'a' && lower <= 'z') {
-          var upper = lower.toUpperCase();
-          optIdx = dOpts.items.findIndex(function (it) {
-            return it.displayKey.toUpperCase() === upper;
-          });
-        }
-
-        if (optIdx >= 0 && optIdx < dOpts.items.length) {
-          e.preventDefault();
-          handlePracticeSelect(dOpts.items[optIdx].displayKey);
-          return;
-        }
-      }
-
-      if (lower === 's') {
-        e.preventDefault();
-        toggleStar(q.id);
-        renderPracticeView();
-        return;
-      }
-
-      if (key === 'ArrowLeft') {
-        e.preventDefault();
-        goPracticePrev();
-        return;
-      }
-
-      if (key === 'ArrowRight') {
-        e.preventDefault();
-        goPracticeNext();
-        return;
-      }
-
-      if (key === 'Enter' || key === ' ') {
-        if (e.target && e.target.closest && e.target.closest('.app-header, .control-ribbon')) {
-          return;
-        }
-        var isOnOptionBtn = e.target && e.target.classList && e.target.classList.contains('option-btn');
-        if (rec.chosenDisplayKey === null && isOnOptionBtn) {
-          return; // Let native click pick the focused option
-        }
-        e.preventDefault();
-        goPracticeNext();
-        return;
-      }
-    }
-
-    // ACTIVE EXAM SHORTCUTS
-    if (state.settings.activeMode === 'exam' && exam.phase === 'active' && exam.questions.length > 0) {
-      var entry = exam.questions[exam.currentIdx];
-      var examOpts = entry.displayOptions;
-
-      var examOptIdx = -1;
-      if (lower >= '1' && lower <= '9') {
-        examOptIdx = Number(lower) - 1;
-      } else if (lower.length === 1 && lower >= 'a' && lower <= 'z') {
-        var examUpper = lower.toUpperCase();
-        examOptIdx = examOpts.items.findIndex(function (it) {
-          return it.displayKey.toUpperCase() === examUpper;
-        });
-      }
-
-      if (examOptIdx >= 0 && examOptIdx < examOpts.items.length) {
-        e.preventDefault();
-        exam.answers.set(exam.currentIdx, examOpts.items[examOptIdx].displayKey);
-        renderExamActive();
-        return;
-      }
-
-      if (lower === 'f') {
-        e.preventDefault();
-        if (exam.flags.has(exam.currentIdx)) exam.flags.delete(exam.currentIdx);
-        else exam.flags.add(exam.currentIdx);
-        renderExamActive();
-        return;
-      }
-
-      if (lower === 's') {
-        e.preventDefault();
-        toggleStar(entry.question.id);
-        renderExamActive();
-        return;
-      }
-
-      if (key === 'ArrowLeft' && exam.currentIdx > 0) {
-        e.preventDefault();
-        exam.currentIdx -= 1;
-        renderExamActive();
-        return;
-      }
-
-      if (key === 'ArrowRight' && exam.currentIdx < exam.questions.length - 1) {
-        e.preventDefault();
-        exam.currentIdx += 1;
-        renderExamActive();
-        return;
-      }
-    }
-
-    // FLASHCARD SHORTCUTS
-    if (state.settings.activeMode === 'bank' && state.settings.bankSubMode === 'flashcard' && bank.fcDeck.length > 0) {
-      if (key === ' ' || key === 'Enter') {
-        var focusedBtn = e.target && e.target.tagName === 'BUTTON';
-        if (focusedBtn && e.target !== dom.flashcardCard) return;
-        e.preventDefault();
-        flipFlashcard();
-        return;
-      }
-      if (key === 'ArrowLeft') {
-        e.preventDefault();
-        stepFlashcard(-1);
-        return;
-      }
-      if (key === 'ArrowRight') {
-        e.preventDefault();
-        stepFlashcard(1);
-        return;
-      }
-      if (lower === 's') {
-        e.preventDefault();
-        var fcQ = bank.fcDeck[bank.fcIndex];
-        toggleStar(fcQ.id);
-        renderFlashcard(false);
-        return;
-      }
-    }
-  }
-
-  /* ========================================================================
-     13. Event Wiring
-     ======================================================================== */
 
   function bindEvents() {
-    // Mode tabs
-    dom.modeTabs.forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        switchMode(tab.getAttribute('data-mode'));
-      });
+    document.addEventListener('click', event => {
+      const target = event.target.closest('button');
+      if (!target || target.disabled) return;
+      if (target.dataset.nav) navigate(target.dataset.nav);
+      else if (target.dataset.action) actions[target.dataset.action]?.(target.dataset.value);
     });
-
-    // Theme toggle
-    dom.btnToggleTheme.addEventListener('click', function () {
-      applyTheme(state.settings.theme === 'dark' ? 'light' : 'dark');
+    $('theme-toggle').addEventListener('click', () => {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveState();
     });
-
-    // Filter bar delegation
-    dom.filterBar.addEventListener('click', function (e) {
-      var btn = e.target.closest('.filter-pill');
-      if (!btn) return;
-      var key = btn.getAttribute('data-filter');
-      if (key) applyFilter(key);
+    $('menu-toggle').addEventListener('click', () => setMenu(!$('main-nav').classList.contains('open')));
+    $('view').addEventListener('input', event => {
+      if (event.target.id !== 'bank-query') return;
+      bank.query = event.target.value; bank.page = 1; renderBankResults();
     });
-
-    // Practice buttons
-    dom.btnPracticeBackAll.addEventListener('click', function () { applyFilter('all'); });
-    dom.btnPracticeFinish.addEventListener('click', function () {
-      if (practice.deck.length === 0) return;
-      clearAutoAdvanceTimer();
-      practice.completed = true;
-      renderPracticeView();
-    });
-    dom.btnPracticeReshuffle.addEventListener('click', function () {
-      initPracticeDeck(true);
-      renderPracticeView();
-    });
-    dom.btnPracticeRestart.addEventListener('click', function () {
-      initPracticeDeck(true);
-      renderPracticeView();
-    });
-    dom.btnPracticeBackToQuestions.addEventListener('click', function () {
-      if (practice.deck.length === 0) return;
-      practice.completed = false;
-      renderPracticeView();
-    });
-    dom.btnPracticeReviewRoundWrong.addEventListener('click', function () {
-      var wrongSubset = practice.deck.filter(function (q) {
-        return practice.roundWrongIds.has(q.id);
-      });
-      if (wrongSubset.length > 0) {
-        initPracticeDeck(false, wrongSubset);
-        renderPracticeView();
-        showToast('Đang ôn lại ' + wrongSubset.length + ' câu sai trong lượt vừa rồi');
+    $('view').addEventListener('change', ({ target }) => {
+      if (target.dataset.setting) {
+        state.settings[target.dataset.setting] = target.checked;
+        saveState();
+        if (view === 'flash') render();
+      } else if (target.dataset.select === 'duration') {
+        state.settings.examTime = Number(target.value); saveState(); render();
+      } else if (target.dataset.select === 'bank-chapter') {
+        bank.chapter = Number(target.value); bank.page = 1; renderBankResults();
       }
     });
-    dom.btnPracticePrev.addEventListener('click', goPracticePrev);
-    dom.btnPracticeNext.addEventListener('click', goPracticeNext);
-    dom.btnPracticeStar.addEventListener('click', function () {
-      if (practice.deck.length === 0 || practice.completed) return;
-      var q = practice.deck[practice.index];
-      toggleStar(q.id);
-      renderPracticeView();
+    $('dialog-cancel').addEventListener('click', closeDialog);
+    $('dialog-confirm').addEventListener('click', () => { const callback = confirmAction; closeDialog(); callback?.(); });
+    $('confirm-dialog').addEventListener('cancel', () => { confirmAction = null; });
+    $('confirm-dialog').addEventListener('click', event => {
+      if (event.target !== $('confirm-dialog')) return;
+      const box = event.target.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeDialog();
     });
-    dom.btnPracticeRemoveWrong.addEventListener('click', function () {
-      if (practice.deck.length === 0 || practice.completed) return;
-      var q = practice.deck[practice.index];
-      removeWrongId(q.id);
-      renderPracticeView();
+    $('import-file').addEventListener('change', event => {
+      const file = event.target.files[0]; event.target.value = ''; importProgress(file);
     });
+    document.addEventListener('keydown', shortcut);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'quiz') tick(); });
+    window.addEventListener('storage', event => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      state = loadState(); render();
+    });
+  }
 
-    // Exam Setup buttons
-    dom.examTimeChoices.addEventListener('click', function (e) {
-      var btn = e.target.closest('.choice-pill');
-      if (!btn) return;
-      state.settings.examTime = Number(btn.getAttribute('data-exam-time')) || 0;
-      saveState();
-      renderExamSetup();
-    });
-
-    dom.btnStartExam.addEventListener('click', startExam);
-
-    // Exam Active buttons
-    dom.btnExamPrev.addEventListener('click', function () {
-      if (exam.currentIdx > 0) {
-        exam.currentIdx -= 1;
-        renderExamActive();
-      }
-    });
-    dom.btnExamNext.addEventListener('click', function () {
-      if (exam.currentIdx < exam.questions.length - 1) {
-        exam.currentIdx += 1;
-        renderExamActive();
-      } else {
-        promptSubmitExam();
-      }
-    });
-    dom.btnExamFlag.addEventListener('click', function () {
-      if (exam.flags.has(exam.currentIdx)) exam.flags.delete(exam.currentIdx);
-      else exam.flags.add(exam.currentIdx);
-      renderExamActive();
-    });
-    dom.btnExamStar.addEventListener('click', function () {
-      var entry = exam.questions[exam.currentIdx];
-      if (!entry) return;
-      toggleStar(entry.question.id);
-      renderExamActive();
-    });
-    dom.btnExamSubmitPrompt.addEventListener('click', promptSubmitExam);
-    dom.btnExamSubmitSidebar.addEventListener('click', promptSubmitExam);
-    dom.btnExamAbortPrompt.addEventListener('click', function () {
-      openConfirmModal({
-        title: 'Thoát bài thi hiện tại?',
-        message: 'Tiến độ bài thi này sẽ không được chấm điểm hay lưu vào lịch sử.',
-        okLabel: 'Thoát bài thi',
-        danger: true,
-        onConfirm: function () {
-          stopExamTimer();
-          closeExamDrawer();
-          exam.phase = 'setup';
-          renderExamView();
-        }
-      });
-    });
-    dom.btnOpenExamDrawer.addEventListener('click', openExamDrawer);
-    dom.btnCloseExamDrawer.addEventListener('click', closeExamDrawer);
-    dom.examNavBackdrop.addEventListener('click', closeExamDrawer);
-
-    // Exam Result buttons
-    dom.btnExamRetake.addEventListener('click', startExam);
-    dom.btnExamBackSetup.addEventListener('click', function () {
-      exam.phase = 'setup';
-      renderExamView();
-    });
-    dom.btnExamPracticeWrong.addEventListener('click', function () {
-      exam.phase = 'setup';
-      state.settings.activeFilter = 'wrong';
-      saveState();
-      renderFilterBar();
-      initPracticeDeck(false);
-      switchMode('practice', true);
-    });
-    dom.examReviewFilters.addEventListener('click', function (e) {
-      var btn = e.target.closest('.review-tab');
-      if (!btn) return;
-      exam.reviewFilter = btn.getAttribute('data-review-filter') || 'all';
-      renderExamReviewList();
-    });
-
-    // Bank & Flashcard buttons
-    dom.subtabFlashcard.addEventListener('click', function () { switchBankSubMode('flashcard'); });
-    dom.subtabList.addEventListener('click', function () { switchBankSubMode('list'); });
-
-    dom.toggleFlashcardOptions.addEventListener('change', function () {
-      state.settings.flashcardShowOptions = dom.toggleFlashcardOptions.checked;
-      saveState();
-      renderFlashcard(false);
-    });
-
-    dom.btnFlashcardShuffle.addEventListener('click', function () {
-      initFlashcardDeck(true);
-      renderFlashcard(true);
-      showToast('Đã trộn lại bộ thẻ Flashcard');
-    });
-
-    dom.btnFlashcardBackAll.addEventListener('click', function () { applyFilter('all'); });
-
-    dom.flashcardCard.addEventListener('click', function (e) {
-      if (e.target.closest('button')) return;
-      flipFlashcard();
-    });
-    dom.btnFcFlip.addEventListener('click', flipFlashcard);
-    dom.btnFcPrev.addEventListener('click', function () { stepFlashcard(-1); });
-    dom.btnFcNext.addEventListener('click', function () { stepFlashcard(1); });
-
-    function handleFcStar(e) {
-      e.stopPropagation();
-      if (bank.fcDeck.length === 0) return;
-      toggleStar(bank.fcDeck[bank.fcIndex].id);
-      renderFlashcard(false);
+  async function init() {
+    try {
+      indexBank(await loadQuizData());
+      state = loadState();
+      $('brand-count').textContent = questions.length;
+      $('brand-sub').textContent = `Ôn thi cuối kỳ · ${chapters.size} chương`;
+      $('footer-count').textContent = `${questions.length} `;
+      $('main-nav').innerHTML = navItems.map(([dest, label, glyph]) => `<button type="button" class="nav-btn" data-nav="${dest}">
+        ${icon(glyph)}<span>${label}</span>${['wrong', 'saved'].includes(dest) ? '<span class="nav-count" hidden></span>' : ''}</button>`).join('');
+      bindEvents();
+      render();
+    } catch {
+      $('view').innerHTML = '<section class="card empty" role="alert"><h2>Chưa tải được ngân hàng câu hỏi</h2><p>Kiểm tra thư mục data đi kèm dự án rồi tải lại trang.</p><button type="button" class="btn primary" id="reload-data">Tải lại</button></section>';
+      $('reload-data').addEventListener('click', () => location.reload());
     }
-    dom.btnFcStarFront.addEventListener('click', handleFcStar);
-    dom.btnFcStarBack.addEventListener('click', handleFcStar);
-
-    dom.btnFcToggleWrong.addEventListener('click', function () {
-      if (bank.fcDeck.length === 0) return;
-      var q = bank.fcDeck[bank.fcIndex];
-      var added = toggleWrongId(q.id);
-      renderFlashcard(false);
-      showToast(added ? 'Đã thêm vào danh sách câu cần ôn lại' : 'Đã gỡ khỏi danh sách câu sai');
-    });
-
-    dom.toggleBankShowAnswers.addEventListener('change', function () {
-      state.settings.showBankAnswers = dom.toggleBankShowAnswers.checked;
-      saveState();
-      renderBankList();
-    });
-
-    dom.bankSearchInput.addEventListener('input', function () {
-      bank.searchQuery = dom.bankSearchInput.value;
-      bank.visibleLimit = BANK_PAGE_SIZE;
-      renderBankList();
-    });
-
-    dom.btnClearSearch.addEventListener('click', function () {
-      bank.searchQuery = '';
-      dom.bankSearchInput.value = '';
-      bank.visibleLimit = BANK_PAGE_SIZE;
-      renderBankList();
-      dom.bankSearchInput.focus();
-    });
-
-    dom.btnBankLoadMore.addEventListener('click', function () {
-      bank.visibleLimit += BANK_PAGE_SIZE;
-      renderBankList();
-    });
-
-    dom.btnBankShowAll.addEventListener('click', function () {
-      bank.visibleLimit = allQuestions.length + 1000;
-      renderBankList();
-    });
-
-    // Stats & Confirm Modals
-    dom.btnOpenStats.addEventListener('click', openStatsModal);
-    dom.btnCloseStatsModal.addEventListener('click', closeStatsModal);
-    dom.statsModal.addEventListener('click', function (e) {
-      if (e.target === dom.statsModal) closeStatsModal();
-    });
-
-    dom.btnRequestResetData.addEventListener('click', function () {
-      closeStatsModal();
-      openConfirmModal({
-        title: 'Đặt lại toàn bộ dữ liệu học?',
-        message: 'Hành động này sẽ xóa vĩnh viễn toàn bộ thống kê trả lời, chuỗi streak, danh sách câu đánh dấu sao, câu từng làm sai và lịch sử bài thi thử trên trình duyệt này.',
-        okLabel: 'Xóa & Đặt lại',
-        danger: true,
-        onConfirm: function () {
-          var keepTheme = state.settings.theme;
-          state = getDefaultPersistentState();
-          state.settings.theme = keepTheme;
-          saveState();
-          updateHeaderStats();
-          syncSettingsToggles();
-          renderFilterBar();
-          initPracticeDeck(false);
-          initFlashcardDeck(false);
-          if (exam.phase === 'active') {
-            stopExamTimer();
-            exam.phase = 'setup';
-          }
-          switchMode(state.settings.activeMode, true);
-          showToast('Đã đặt lại toàn bộ dữ liệu học tập');
-        }
-      });
-    });
-
-    dom.btnCloseConfirmModal.addEventListener('click', closeConfirmModal);
-    dom.btnConfirmCancel.addEventListener('click', closeConfirmModal);
-    dom.confirmModal.addEventListener('click', function (e) {
-      if (e.target === dom.confirmModal) closeConfirmModal();
-    });
-    dom.btnConfirmOk.addEventListener('click', function () {
-      var cb = confirmCallback;
-      closeConfirmModal();
-      if (cb) cb();
-    });
-
-    // Global keyboard shortcuts
-    document.addEventListener('keydown', handleGlobalKeydown);
   }
 
-  /* ========================================================================
-     14. Bootstrap
-     ======================================================================== */
-
-  function bootstrap() {
-    state = loadPersistedState();
-    applyTheme(state.settings.theme);
-    syncSettingsToggles();
-    bindEvents();
-
-    loadQuizData()
-      .then(function (data) {
-        processLoadedData(data);
-        if (allQuestions.length === 0) {
-          throw new Error('Danh sách câu hỏi trống.');
-        }
-
-        validateActiveFilter();
-        updateHeaderStats();
-        renderFilterBar();
-        initPracticeDeck(false);
-        initFlashcardDeck(false);
-        switchMode(state.settings.activeMode, true);
-      })
-      .catch(function (err) {
-        dom.controlRibbon.classList.add('is-hidden');
-        dom.viewPractice.classList.add('is-hidden');
-        dom.viewExam.classList.add('is-hidden');
-        dom.viewBank.classList.add('is-hidden');
-        dom.dataErrorState.classList.remove('is-hidden');
-        if (err && err.message) {
-          dom.dataErrorMessage.textContent = 'Lỗi khi nạp dữ liệu: ' + err.message + '. Kiểm tra lại tệp ./data/questions.js.';
-        }
-      });
-  }
-
-  bootstrap();
+  init();
 })();
